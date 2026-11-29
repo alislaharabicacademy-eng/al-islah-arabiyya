@@ -399,6 +399,23 @@ service cloud.firestore {
       allow read, create, update, delete: if isAdmin();
     }
 
+
+    // Private per-recipient announcement inbox. No public listing or recipient writes.
+    match /academyNoticeHistory/{noticeId} {
+      allow read, write: if isAdmin();
+    }
+    match /studentAnnouncements/{studentId}/notices/{noticeId} {
+      allow read: if isAdmin() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/studentAccess/$(studentId))
+        && get(/databases/$(database)/documents/studentAccess/$(studentId)).data.enabled == true
+        && get(/databases/$(database)/documents/studentAccess/$(studentId)).data.email == request.auth.token.email);
+      allow write: if isAdmin();
+    }
+    match /teacherAnnouncements/{teacherId}/notices/{noticeId} {
+      allow read: if isAdmin() || signedInTeacher(teacherId);
+      allow write: if isAdmin();
+    }
     match /students/{studentId} {
       // Full student and guardian information remains admin only.
       allow read, write: if isAdmin();
