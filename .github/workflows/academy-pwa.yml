@@ -1,0 +1,18 @@
+name: Academy PWA installation and privacy
+on:
+  push:
+    branches: [main]
+    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
+  pull_request:
+    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
+permissions:
+  contents: read
+jobs:
+  pwa-privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/academy-pwa.test.mjs

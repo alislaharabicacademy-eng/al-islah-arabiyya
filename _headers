@@ -17,3 +17,17 @@
 
 /*.mp4
   Cache-Control: public, max-age=86400
+
+/academy-sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Service-Worker-Allowed: /
+
+/academy.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+/academy-pwa.js
+  Cache-Control: no-cache
+
+/academy-pwa.css
+  Cache-Control: no-cache
