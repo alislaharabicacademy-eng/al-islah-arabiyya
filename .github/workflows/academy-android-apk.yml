@@ -18,11 +18,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check preinstalled Android SDK
+      - name: Locate Android SDK and command-line tools
+        shell: bash
         run: |
+          set -eu
           echo "ANDROID_HOME=$ANDROID_HOME"
-          command -v sdkmanager
-          sdkmanager --version
+          ls -la "$ANDROID_HOME"
+          if [ -d "$ANDROID_HOME/platforms/android-35" ] && [ -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]; then
+            echo "Required Android SDK is already installed."
+            exit 0
+          fi
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            mkdir -p "$RUNNER_TEMP/android-tools" "$ANDROID_HOME/cmdline-tools"
+            curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+            unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
+            mv "$RUNNER_TEMP/android-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/academy"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/academy/bin/sdkmanager"
+          fi
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --version
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -30,9 +46,8 @@ jobs:
         run: |
           mkdir -p android-app/app/src/main/res/drawable-nodpi
           cp app-icons/academy-512.png android-app/app/src/main/res/drawable-nodpi/academy_logo.png
-          if [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]; then
-            sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          fi
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Build signed APK
         env:
           KEYSTORE_B64: ${{ secrets.ACADEMY_KEYSTORE_BASE64 }}
