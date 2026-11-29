@@ -26,15 +26,15 @@
   "shortcuts": [
     {
       "name": "Student Login",
-      "url": "/student-login.html"
+      "url": "/student-login.html?app=1"
     },
     {
       "name": "Teacher Login",
-      "url": "/teacher-login.html"
+      "url": "/teacher-login.html?app=1"
     },
     {
       "name": "Online Admission",
-      "url": "/admission.html"
+      "url": "/admission.html?app=1"
     }
   ]
 }
