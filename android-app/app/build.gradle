@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'in.alislah.academy'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'in.alislah.academy'
+  minSdk 23
+  targetSdk 35
+  versionCode 1
+  versionName '1.0'
+ }
+ signingConfigs {
+  release {
+   if (System.getenv('ACADEMY_KEYSTORE')) {
+    storeFile file(System.getenv('ACADEMY_KEYSTORE'))
+    storePassword System.getenv('ACADEMY_STORE_PASSWORD')
+    keyAlias System.getenv('ACADEMY_KEY_ALIAS')
+    keyPassword System.getenv('ACADEMY_KEY_PASSWORD')
+   }
+  }
+ }
+ buildTypes {
+  release {
+   minifyEnabled false
+   signingConfig signingConfigs.release
+  }
+ }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

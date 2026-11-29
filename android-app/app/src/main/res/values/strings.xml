@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+ <string name="app_name">AL ISLAH ACADEMY</string>
+ <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://alislaharabicacademy.pages.dev\"}}]</string>
+ <color name="academy_green">#102b20</color>
+ <color name="academy_cream">#f9f7f0</color>
+</resources>
