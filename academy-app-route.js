@@ -1,0 +1,1 @@
+(()=>{if(new URLSearchParams(location.search).get('app')==='1'){location.replace('/academy-app.html');}})();

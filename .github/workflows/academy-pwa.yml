@@ -2,9 +2,9 @@ name: Academy PWA installation and privacy
 on:
   push:
     branches: [main]
-    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
+    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','academy-app*','student-login.html','teacher-login.html','admin.html','all-courses.html','courses.html','admission.html','exam-results.html','teacher-attendance.html','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
   pull_request:
-    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
+    paths: ['index.html','academy.webmanifest','academy-pwa.js','academy-pwa.css','academy-sw.js','academy-app*','student-login.html','teacher-login.html','admin.html','all-courses.html','courses.html','admission.html','exam-results.html','teacher-attendance.html','app-icons/**','tests/academy-pwa.test.mjs','.github/workflows/academy-pwa.yml']
 permissions:
   contents: read
 jobs:

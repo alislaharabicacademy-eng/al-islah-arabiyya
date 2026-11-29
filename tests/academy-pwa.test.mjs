@@ -21,3 +21,14 @@ test('service worker never caches or intercepts private data requests and return
  assert.equal(await(await send(origin+'/student-login.html')).text(),'network response');
  offline=true;const result=await send(origin+'/admin.html');assert.equal(result.status,503);assert.equal(result.headers.get('Cache-Control'),'no-store');assert.match(await result.text(),/You are offline/);assert.equal(requests,2);
 });
+
+test('APK entry opens separate app UI without changing normal public website route',()=>{
+ const source=txt('academy-app-route.js');
+ for(const [search,expected] of [['?app=1','/academy-app.html'],['',''],['?course=alima','']]){
+ let target='';vm.runInNewContext(source,{URLSearchParams,location:{search,replace:v=>target=v}});assert.equal(target,expected);
+ }
+ const app=txt('academy-app.html');for(const tab of ['home','learning','notices','account']){assert.ok(app.includes('id="'+tab+'"'));assert.ok(app.includes('data-app-tab="'+tab+'"'));}
+ for(const path of ['student-login','teacher-login','admin','all-courses','admission','exam-results'])assert.ok(app.includes('/'+path+'.html?app=1'));
+ assert.ok(app.includes('name="robots" content="noindex,nofollow"'));assert.ok(!app.includes('firebase-auth'));
+ for(const path of ['student-login.html','teacher-login.html','admin.html'])assert.ok(txt(path).includes('/academy-app-ui.js'));
+});
