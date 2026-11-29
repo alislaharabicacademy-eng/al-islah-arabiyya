@@ -18,7 +18,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Check preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager --version
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -26,7 +30,9 @@ jobs:
         run: |
           mkdir -p android-app/app/src/main/res/drawable-nodpi
           cp app-icons/academy-512.png android-app/app/src/main/res/drawable-nodpi/academy_logo.png
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]; then
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
       - name: Build signed APK
         env:
           KEYSTORE_B64: ${{ secrets.ACADEMY_KEYSTORE_BASE64 }}
