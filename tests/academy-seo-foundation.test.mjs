@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const base='https://alislaharabicacademy-eng.github.io/al-islah-arabiyya/';
+const base='https://alislaharabicacademy.pages.dev/';
 const image=base+'1_20261112_080707_0000.png';
 const publicPages=['index.html','all-courses.html','admission.html','courses.html'];
 const privatePages=[
@@ -60,7 +60,7 @@ test('Sitemap lists ONLY canonical, public pages with no private student/admin U
  assert.deepEqual(locs,expected);
  for(const url of locs){assert.ok(url.startsWith(base));const path=url.slice(base.length)||'index.html';assert.ok(existsSync(new URL('../'+path,import.meta.url)),path)}
  for(const path of privatePages)assert.ok(!xml.includes(path),'Private '+path+' cannot be in public sitemap');
- assert.match(read('robots.txt'),/Sitemap: https:\/\/alislaharabicacademy-eng\.github\.io\/al-islah-arabiyya\/sitemap\.xml/);
+ assert.match(read('robots.txt'),/Sitemap: https:\/\/alislaharabicacademy\.pages\.dev\/sitemap\.xml/);
 });
 test('All confidential admin/teacher/student pages have static noindex in head',()=>{
  for(const path of privatePages){

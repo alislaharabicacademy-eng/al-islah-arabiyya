@@ -52,5 +52,38 @@ try{
  await assertSucceeds(getDoc(doc(publicDb,...noticePath)));
  await assertFails(getDoc(doc(publicDb,'examAnnouncements','private')));
  log('Only admin writes public result notice; visitors can GET current notice only.');
+
+ // Academy private notice delivery: an approved guardian/teacher can only
+ // read the inbox belonging to their own grant; recipients cannot write.
+ const teacherDb=env.authenticatedContext('teacher-uid',{email:'teacher@example.com',email_verified:true}).firestore();
+ const student2Db=env.authenticatedContext('student2-uid',{email:'other@example.com',email_verified:true}).firestore();
+ const studentInbox=['studentAnnouncements','student1','notices'];
+ const otherInbox=['studentAnnouncements','student2','notices'];
+ const teacherInbox=['teacherAnnouncements','teacher1','notices'];
+ const notice={title:'Test exam',message:'Test announcement'};
+ await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  await setDoc(doc(db,'studentAccess','student2'),{email:'other@example.com',enabled:true,studentId:'student2'});
+  await setDoc(doc(db,'teacherAccess','teacher1'),{email:'teacher@example.com'});
+ });
+ await assertSucceeds(setDoc(doc(adminDb,...studentInbox,'notice1'),notice));
+ await assertSucceeds(setDoc(doc(adminDb,...teacherInbox,'notice1'),notice));
+ await assertSucceeds(setDoc(doc(adminDb,...otherInbox,'notice1'),notice));
+ await assertSucceeds(setDoc(doc(adminDb,'academyNoticeHistory','notice1'),{status:'published'}));
+ await assertSucceeds(getDocs(collection(guardianDb,...studentInbox)));
+ await assertSucceeds(getDocs(collection(student2Db,...otherInbox)));
+ await assertSucceeds(getDocs(collection(teacherDb,...teacherInbox)));
+ await assertFails(getDocs(collection(guardianDb,...otherInbox)));
+ await assertFails(getDocs(collection(student2Db,...studentInbox)));
+ await assertFails(getDocs(collection(guardianDb,...teacherInbox)));
+ await assertFails(getDocs(collection(teacherDb,...studentInbox)));
+ await assertFails(getDocs(collection(publicDb,...studentInbox)));
+ await assertFails(getDocs(collection(unverifiedDb,...teacherInbox)));
+ await assertFails(getDoc(doc(guardianDb,'academyNoticeHistory','notice1')));
+ await assertFails(setDoc(doc(guardianDb,...studentInbox,'forged'),notice));
+ await assertFails(setDoc(doc(teacherDb,...teacherInbox,'forged'),notice));
+ await assertSucceeds(setDoc(doc(adminDb,'studentAccess','student1'),{enabled:false},{merge:true}));
+ await assertFails(getDocs(collection(guardianDb,...studentInbox)));
+ log('Private announcement inboxes: approved recipient only, cross-account reads and recipient writes blocked, revoked access denied.');
  process.stdout.write('ALL FIRESTORE EXAM SECURITY TESTS PASS\n');
 }finally{await env.cleanup();}
