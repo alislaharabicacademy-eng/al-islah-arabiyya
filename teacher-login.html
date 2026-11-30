@@ -151,7 +151,8 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 </main>
 <footer>© Madrasa Al Islahul Arabiya · Authorized Teachers Only</footer>
 <script type="module">
-import{mountLearningTeacher}from'./academy-learning.js?v=98-six-cards';
+import{mountLiveClassInbox}from'./academy-live-classes.js?v=100';
+import{mountLearningTeacher}from'./academy-learning.js?v=100-live-course';
 import{attachAcademyInbox}from'./academy-notices-inbox.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
@@ -360,6 +361,7 @@ async function showPersonalTeacherDashboard(user,version,linked,{dual=false}={})
  const stillCurrent=()=>version===checkVersion&&auth.currentUser?.uid===user.uid;
   $('teacherInbox').replaceChildren();
   mountLearningTeacher({db,id,container:$('teacherInbox'),isCurrent:stillCurrent});
+  liveViewSubscriptions.push(mountLiveClassInbox({db,id,kind:'teacher',container:$('teacherInbox'),isCurrent:stillCurrent}));
   liveViewSubscriptions.push(attachAcademyInbox({db,kind:'teacher',id,container:$('teacherInbox'),isCurrent:stillCurrent}));
  const accessEnded=()=>{
   if(!stillCurrent())return;

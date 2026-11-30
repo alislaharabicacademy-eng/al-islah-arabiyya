@@ -115,5 +115,24 @@ try{
  await assertFails(getDoc(doc(guardianDb,...activity)));
  await assertFails(getDoc(doc(guardianDb,...response)));
  log('Learning Centre draft approval, recipient boundaries, immutable answers, teacher feedback and revoked access.');
+ // Live class fanout is private and can be queued for enrolled students
+ // before their verified login grant is approved.
+ const sl=['liveClassStudentInbox','student1','items','class1'],tl=['liveClassTeacherInbox','teacher1','items','class1'];
+ const live={courseId:'muallama',title:'Muallama',url:'https://meet.google.com/example'};
+ await assertSucceeds(setDoc(doc(adminDb,...sl),live));
+ await assertSucceeds(setDoc(doc(adminDb,...tl),live));
+ await assertSucceeds(setDoc(doc(adminDb,'liveClassSchedules','class1'),live));
+ await assertFails(getDocs(collection(guardianDb,...sl.slice(0,-1))));
+ await setDoc(doc(adminDb,'studentAccess','student1'),{enabled:true},{merge:true});
+ await assertSucceeds(getDocs(collection(guardianDb,...sl.slice(0,-1))));
+ await assertSucceeds(getDocs(collection(teacherDb,...tl.slice(0,-1))));
+ await assertFails(getDoc(doc(student2Db,...sl)));
+ await assertFails(getDoc(doc(publicDb,...sl)));
+ await assertFails(getDoc(doc(teacherDb,...sl)));
+ await assertFails(getDoc(doc(guardianDb,...tl)));
+ await assertFails(getDoc(doc(guardianDb,'liveClassSchedules','class1')));
+ await assertFails(setDoc(doc(guardianDb,...sl),live));
+ await assertFails(setDoc(doc(teacherDb,...tl),live));
+ log('Live class student/teacher inboxes: approved recipients only; admin-only publishing.');
  process.stdout.write('ALL FIRESTORE EXAM SECURITY TESTS PASS\n');
 }finally{await env.cleanup();}

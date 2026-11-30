@@ -1,0 +1,19 @@
+name: Academy live class publication
+on:
+  pull_request:
+    paths: ['academy-live-classes.js','academy-learning.js','admin.html','student-login.html','teacher-login.html','firestore.rules','tests/academy-live-classes.test.mjs']
+  push:
+    branches: [main]
+    paths: ['academy-live-classes.js','academy-learning.js','admin.html','student-login.html','teacher-login.html','firestore.rules','tests/academy-live-classes.test.mjs']
+permissions:
+  contents: read
+jobs:
+  live-classes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check academy-live-classes.js
+      - run: node --test tests/academy-live-classes.test.mjs tests/academy-learning-menu.test.mjs
