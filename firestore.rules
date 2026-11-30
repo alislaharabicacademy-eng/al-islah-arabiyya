@@ -416,6 +416,61 @@ service cloud.firestore {
       allow read: if isAdmin() || signedInTeacher(teacherId);
       allow write: if isAdmin();
     }
+
+    // Learning Centre. Teacher material is a private draft until an admin
+    // approves and distributes it. No unrestricted teacher-to-student writes.
+    function learningStudent(studentId) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/studentAccess/$(studentId))
+        && get(/databases/$(database)/documents/studentAccess/$(studentId)).data.enabled == true
+        && get(/databases/$(database)/documents/studentAccess/$(studentId)).data.email == request.auth.token.email;
+    }
+    match /learningTeacherDrafts/{teacherId}/items/{itemId} {
+      allow read: if isAdmin() || signedInTeacher(teacherId);
+      allow create: if isAdmin() || (signedInTeacher(teacherId)
+        && request.resource.data.keys().hasOnly(['teacherId','kind','title','body','url','due','audience','questions','minutes','status','createdAt'])
+        && request.resource.data.keys().hasAll(['teacherId','kind','title','body','url','due','audience','questions','minutes','status','createdAt'])
+        && request.resource.data.teacherId == teacherId
+        && request.resource.data.kind in ['library','live','homework','quiz','progress']
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string && request.resource.data.body.size() <= 8000
+        && request.resource.data.url is string && request.resource.data.url.size() <= 1000
+        && request.resource.data.due is string && request.resource.data.due.size() <= 40
+        && request.resource.data.audience is string && request.resource.data.audience.size() <= 150
+        && request.resource.data.questions is list && request.resource.data.questions.size() <= 20
+        && request.resource.data.minutes is int && request.resource.data.minutes >= 1 && request.resource.data.minutes <= 120
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time);
+      allow update, delete: if isAdmin();
+    }
+    match /learningPublications/{itemId} {
+      allow read, write: if isAdmin();
+    }
+    match /learningStudentInbox/{studentId}/items/{itemId} {
+      allow read: if isAdmin() || learningStudent(studentId);
+      allow write: if isAdmin();
+    }
+    match /learningResponses/{teacherId}/items/{responseId} {
+      allow get: if isAdmin() || signedInTeacher(teacherId)
+        || learningStudent(resource.data.studentId);
+      allow list: if isAdmin() || signedInTeacher(teacherId)
+        || learningStudent(resource.data.studentId);
+      allow create: if learningStudent(request.resource.data.studentId)
+        && request.resource.data.keys().hasOnly(['studentId','itemId','kind','answer','createdAt'])
+        && request.resource.data.keys().hasAll(['studentId','itemId','kind','answer','createdAt'])
+        && request.resource.data.itemId is string
+        && responseId == request.resource.data.studentId + '__' + request.resource.data.itemId
+        && request.resource.data.answer is string && request.resource.data.answer.size() > 0 && request.resource.data.answer.size() <= 8000
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/learningStudentInbox/$(request.resource.data.studentId)/items/$(request.resource.data.itemId))
+        && get(/databases/$(database)/documents/learningStudentInbox/$(request.resource.data.studentId)/items/$(request.resource.data.itemId)).data.teacherId == teacherId
+        && get(/databases/$(database)/documents/learningStudentInbox/$(request.resource.data.studentId)/items/$(request.resource.data.itemId)).data.kind == request.resource.data.kind
+        && request.resource.data.kind in ['homework','quiz'];
+      allow update: if (isAdmin() || signedInTeacher(teacherId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback','reviewedAt'])
+        && request.resource.data.feedback is string && request.resource.data.feedback.size() <= 2000
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if isAdmin();
+    }
     match /students/{studentId} {
       // Full student and guardian information remains admin only.
       allow read, write: if isAdmin();

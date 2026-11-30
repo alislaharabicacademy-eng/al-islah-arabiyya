@@ -1,6 +1,6 @@
 import{readFileSync}from'node:fs';
 import{initializeTestEnvironment,assertFails,assertSucceeds}from'@firebase/rules-unit-testing';
-import{doc,getDoc,getDocs,setDoc,collection}from'firebase/firestore';
+import{doc,getDoc,getDocs,setDoc,collection,serverTimestamp,query,where,updateDoc}from'firebase/firestore';
 
 const projectId='demo-course-exams-'+process.pid;
 const env=await initializeTestEnvironment({
@@ -85,5 +85,35 @@ try{
  await assertSucceeds(setDoc(doc(adminDb,'studentAccess','student1'),{enabled:false},{merge:true}));
  await assertFails(getDocs(collection(guardianDb,...studentInbox)));
  log('Private announcement inboxes: approved recipient only, cross-account reads and recipient writes blocked, revoked access denied.');
+ // Learning Centre: private drafts, per-student distribution, immutable answers.
+ await setDoc(doc(adminDb,'studentAccess','student1'),{enabled:true},{merge:true});
+ const draft={teacherId:'teacher1',kind:'homework',title:'Exercise',body:'Write an answer',url:'',due:'',audience:'Class A',questions:[],minutes:15,status:'pending',createdAt:serverTimestamp()};
+ const draftRef=['learningTeacherDrafts','teacher1','items','d1'];
+ await assertSucceeds(setDoc(doc(teacherDb,...draftRef),draft));
+ await assertFails(setDoc(doc(student2Db,...draftRef),draft));
+ await assertFails(setDoc(doc(teacherDb,...draftRef),{status:'published'},{merge:true}));
+ await assertFails(getDoc(doc(guardianDb,...draftRef)));
+ const activity=['learningStudentInbox','student1','items','a1'];
+ await assertSucceeds(setDoc(doc(adminDb,...activity),{teacherId:'teacher1',kind:'homework',title:'Exercise'}));
+ await assertFails(setDoc(doc(teacherDb,...activity),{teacherId:'teacher1',kind:'homework'}));
+ await assertSucceeds(getDoc(doc(guardianDb,...activity)));
+ await assertFails(getDoc(doc(student2Db,...activity)));
+ await assertFails(getDoc(doc(publicDb,...activity)));
+ const response=['learningResponses','teacher1','items','student1__a1'];
+ const answer={studentId:'student1',itemId:'a1',kind:'homework',answer:'My answer',createdAt:serverTimestamp()};
+ await assertFails(setDoc(doc(student2Db,...response),answer));
+ await assertFails(setDoc(doc(guardianDb,'learningResponses','admin','items','student1__a1'),answer));
+ await assertSucceeds(setDoc(doc(guardianDb,...response),answer));
+ await assertFails(setDoc(doc(guardianDb,...response),{answer:'Replaced'},{merge:true}));
+ await assertSucceeds(getDocs(query(collection(guardianDb,'learningResponses','teacher1','items'),where('studentId','==','student1'),where('itemId','==','a1'))));
+ await assertFails(getDocs(collection(student2Db,'learningResponses','teacher1','items')));
+ await assertSucceeds(getDoc(doc(teacherDb,...response)));
+ await assertFails(updateDoc(doc(teacherDb,...response),{answer:'Changed'}));
+ await assertSucceeds(updateDoc(doc(teacherDb,...response),{feedback:'Reviewed',reviewedAt:serverTimestamp()}));
+ await assertSucceeds(getDoc(doc(guardianDb,...response)));
+ await setDoc(doc(adminDb,'studentAccess','student1'),{enabled:false},{merge:true});
+ await assertFails(getDoc(doc(guardianDb,...activity)));
+ await assertFails(getDoc(doc(guardianDb,...response)));
+ log('Learning Centre draft approval, recipient boundaries, immutable answers, teacher feedback and revoked access.');
  process.stdout.write('ALL FIRESTORE EXAM SECURITY TESTS PASS\n');
 }finally{await env.cleanup();}

@@ -53,3 +53,6 @@
 
 /academy-course-explorer.js
   Cache-Control: no-cache
+
+/academy-learning.js
+  Cache-Control: no-cache
