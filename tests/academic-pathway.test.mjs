@@ -54,7 +54,12 @@ test('Public pages do not offer direct Aalima admission',()=>{
  assert.match(admissionPage,/publicAdmissionCourses\(names\)/);
  assert.match(admissionPage,/Muballiga admissions are for 1st Year only/);
  const all=readFileSync(new URL('all-courses.html',root),'utf8');
- assert.match(all,/if\(d\.id==='alima'\)/);
+ // All catalog cards now lead to course details; none bypass the detail-page admission gate.
+ assert.match(all,/const continuation=d\.id==='alima'/);
+ assert.match(all,/url\.searchParams\.set\('course',d\.id\)/);
+ const cardBuilder=all.slice(all.indexOf('function add(d){'),all.indexOf('try{const cfg='));
+ assert.ok(cardBuilder.includes("new URL('courses.html',location.href)"));
+ assert.doesNotMatch(cardBuilder,/admission\.html|apply\.href/);
  const details=readFileSync(new URL('courses.html',root),'utf8');
  assert.match(details,/hidden=id==='alima'/);
 });
