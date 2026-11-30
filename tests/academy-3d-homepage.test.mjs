@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 const home=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('../academy-3d-experience.css',import.meta.url),'utf8');
@@ -39,7 +40,7 @@ test('Preserve every essential website operation and dynamically managed hero co
 });
 
 test('3D works as decoration without trapping gestures, autoplay or reduced motion',()=>{
-  assert.match(home,/role="img" aria-label="A three-dimensional gold-bound book/);
+  assert.match(home,/role="group" aria-label="A three-dimensional gold-bound book/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(js,/reduceMotion\.matches/);
   assert.match(js,/\{passive:true\}/);
@@ -57,4 +58,32 @@ test('Styles remain scoped to Academy presentation surfaces and not admin/fees/a
   assert.match(css,/\.academy-depth-card/);
   assert.match(js,/\.course-card,\.tile,\.vm-panel,\.about-visual/);
   assert.doesNotMatch(js,/(?:^|\n)\s*(?:document\.body\.innerHTML|window\.location\.replace)/);
+});
+
+test('Only book tap triggers independent spring and optional haptic, with reduced motion respected',()=>{
+  assert.match(home,/<button class="academy-3d-book-hit" type="button" aria-label="[^"]+"><\/button>/);
+  assert.match(css,/@keyframes academyBookTouchSpring/);
+  assert.match(css,/animation:academy3dBookHover 6s ease-in-out infinite/);
+  assert.match(css,/touch-action:manipulation/);
+  assert.match(css,/academy-3d-book-motion\.academy-book-reacting\{animation:none!important\}/);
+  const listeners={}, classes=new Set(),vibrations=[];
+  let time=1000;
+  const reduced={matches:false,addEventListener(){}};
+  const hit={addEventListener:(n,fn)=>listeners['hit:'+n]=fn};
+  const motion={offsetWidth:200,classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)},addEventListener:(n,fn)=>listeners['motion:'+n]=fn};
+  const scene={querySelector:s=>s==='.academy-3d-book-hit'?hit:s==='.academy-3d-book-motion'?motion:null,addEventListener:(n,fn)=>listeners['scene:'+n]=fn};
+  const grid={firstElementChild:{}};
+  scene.parentElement=grid;
+  const camera={style:{setProperty(){}}};
+  const document={getElementById:id=>id==='academy3dScene'?scene:id==='academy3dCamera'?camera:null,querySelector:s=>s==='.hero-grid'?grid:null,querySelectorAll:()=>[]};
+  const window={matchMedia:s=>s.includes('reduced-motion')?reduced:{matches:false,addEventListener(){}},addEventListener(){}};
+  const navigator={vibrate:v=>vibrations.push(Array.from(v))};
+  vm.runInNewContext(js,{document,window,navigator,performance:{now:()=>time},requestAnimationFrame:()=>1});
+  assert.ok(listeners['hit:click']);assert.equal(listeners['hit:pointerdown'],undefined);
+  assert.equal(classes.size,0);assert.equal(vibrations.length,0);
+  listeners['hit:click']();assert.ok(classes.has('academy-book-reacting'));assert.deepEqual(vibrations,[[12,22,10]]);
+  time+=50;listeners['hit:click']();assert.equal(vibrations.length,1);
+  listeners['motion:animationend']({target:motion,animationName:'academyBookTouchSpring'});assert.equal(classes.size,0);
+  reduced.matches=true;time+=1000;listeners['hit:click']();assert.equal(classes.size,0);assert.equal(vibrations.length,1);
+  reduced.matches=false;delete navigator.vibrate;listeners['hit:click']();assert.ok(classes.has('academy-book-reacting'));
 });
