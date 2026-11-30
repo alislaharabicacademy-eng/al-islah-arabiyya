@@ -134,3 +134,37 @@
  .academy-3d-scene .academy-3d-camera{transform:none!important;transition:none!important}
  .academy-depth-card{transform:none!important;transition:none!important}
 }
+
+/* Touch feedback is an independent 3D layer: the existing book hover,
+   cover movement, dimensions, colours and camera parallax are untouched. */
+.academy-3d-scene .academy-3d-book-motion{
+ position:absolute;inset:0;transform-style:preserve-3d;
+ transform-origin:50% 64%;pointer-events:none;
+}
+.academy-3d-scene .academy-3d-book-hit{
+ position:absolute;inset:0;z-index:5;transform:translateZ(29px);
+ display:block;width:100%;height:100%;padding:0;margin:0;
+ border:0;background:transparent;box-shadow:none;border-radius:7px 15px 15px 7px;
+ color:inherit;cursor:pointer;touch-action:manipulation;
+ -webkit-tap-highlight-color:transparent;
+}
+.academy-3d-scene .academy-3d-book-hit:focus-visible{
+ outline:2px solid #f5d58e;outline-offset:5px;
+}
+.academy-3d-scene .academy-3d-book-motion.academy-book-reacting{
+ animation:academyBookTouchSpring 780ms cubic-bezier(.22,.61,.36,1) both;
+}
+@keyframes academyBookTouchSpring{
+ 0%{transform:translate3d(0,0,0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1)}
+ 9%{transform:translate3d(0,7px,0) rotateX(5deg) rotateY(-4deg) rotateZ(2deg) scale(.97,1.02)}
+ 24%{transform:translate3d(-7px,-13px,16px) rotateX(-7deg) rotateY(13deg) rotateZ(-9deg) scale(1.035,.99)}
+ 39%{transform:translate3d(7px,4px,8px) rotateX(4deg) rotateY(-11deg) rotateZ(7deg) scale(.99,1.025)}
+ 54%{transform:translate3d(-4px,-7px,7px) rotateX(-3deg) rotateY(7deg) rotateZ(-4deg) scale(1.015)}
+ 69%{transform:translate3d(3px,2px,3px) rotateY(-4deg) rotateZ(3deg) scale(1)}
+ 83%{transform:translate3d(-1px,-2px,1px) rotateY(2deg) rotateZ(-1.5deg) scale(1)}
+ 100%{transform:translate3d(0,0,0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+ .academy-3d-scene .academy-3d-book-motion.academy-book-reacting{animation:none!important}
+ .academy-3d-scene .academy-3d-book-hit:active{outline:1px solid #e5cc8d}
+}

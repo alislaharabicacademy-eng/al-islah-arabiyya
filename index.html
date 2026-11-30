@@ -360,15 +360,16 @@ header{z-index:30}header .nav{position:relative}header .links{gap:clamp(8px,1vw,
 </nav></header><div id="launchDayBanner" hidden aria-label="Official website inauguration announcement"><div class="launch-banner-inner"><span>🌸 <strong>Alhamdulillah!</strong> Our Academy Website Was Officially Inaugurated — <strong>21 November 2026</strong> ✨</span></div><button type="button" class="launch-banner-close" id="launchBannerClose" aria-label="Dismiss inauguration announcement">×</button></div><div id="homeMenuShade" class="home-menu-shade" hidden></div><section class="academy-install-panel" id="academy-install-panel" aria-label="Install the official Academy app"><div class="academy-install-row"><img src="/app-icons/academy-192.png" alt="" width="48" height="48"><div class="academy-install-copy"><strong>Official Academy App</strong><small>Free · Android &amp; iPhone</small></div><button type="button" class="academy-install-button" id="academy-install-button" aria-controls="academy-install-guide" aria-expanded="false">Install Free App</button></div><div class="academy-install-guide" id="academy-install-guide" hidden><strong>Install on your phone</strong><p><b>Android:</b> Open this website in Chrome, tap ⋮, then Install app or Add to Home screen.</p><p><b>iPhone:</b> Open in Safari, tap Share, then Add to Home Screen.</p><p>Installation is free. Internet access is required for secure login and live records. If Google sign-in cannot open inside the app, use your normal browser.</p></div></section><nav class="academy-app-access" id="academy-app-access" aria-label="App quick access" hidden><div class="wrap"><a href="student-login.html">🎓 Students</a><a href="teacher-login.html">👩‍🏫 Teachers</a><a href="admission.html">Admissions</a></div></nav><main><section class="hero" id="home"><div class="luxury-ambient" aria-hidden="true"><i class="lux-orb lux-orb-a"></i><i class="lux-orb lux-orb-b"></i><i class="lux-orb lux-orb-c"></i></div><div class="uploaded-calligraphy layer-one" aria-hidden="true"></div><div class="uploaded-calligraphy layer-two" aria-hidden="true"></div><div class="wrap hero-grid"><div><div class="hero-bismillah" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div><h1>Nurturing Faith.<br/><em>Inspiring Knowledge.</em></h1><p>Welcome to Madrasa Al Islahul Arabiya — a dedicated Women's Online Madrasa creating a welcoming space to grow in Islamic knowledge, character, and connection to the Qur'an.</p><div class="intro-video" id="madrasa-intro-video"><video autoplay muted loop playsinline preload="metadata" aria-label="Madrasa introduction animation" onerror="this.closest('.intro-video').style.display='none'"><source src="madrasa_video_no_gemini.mp4" type="video/mp4"></video></div><div class="actions"><a class="btn" href="admission.html">Explore Admissions ↗</a><a class="btn btn-outline" href="#about">Discover Our Madrasa</a></div></div><div class="hero-card academy-3d-scene" id="academy3dScene" aria-label="Animated Academy 3D learning model">
  <div class="academy-3d-kicker">✦ A NEW DIMENSION OF LEARNING ✦</div>
  <h2 class="academy-3d-heading">Where Faith Meets Knowledge</h2>
- <div class="academy-3d-viewport" role="img" aria-label="A three-dimensional gold-bound book with the original Madrasa Al Islahul Arabiya emblem floating inside a luminous Islamic arch">
+ <div class="academy-3d-viewport" role="group" aria-label="A three-dimensional gold-bound book with the original Madrasa Al Islahul Arabiya emblem floating inside a luminous Islamic arch">
   <div class="academy-3d-halo" aria-hidden="true"></div>
-  <div class="academy-3d-camera" id="academy3dCamera" aria-hidden="true">
-   <div class="academy-3d-arch"></div>
-   <div class="academy-3d-orbit"></div>
-   <div class="academy-3d-moon"></div>
-   <div class="academy-3d-stars"></div>
-   <div class="academy-3d-podium"></div>
+  <div class="academy-3d-camera" id="academy3dCamera">
+   <div class="academy-3d-arch" aria-hidden="true"></div>
+   <div class="academy-3d-orbit" aria-hidden="true"></div>
+   <div class="academy-3d-moon" aria-hidden="true"></div>
+   <div class="academy-3d-stars" aria-hidden="true"></div>
+   <div class="academy-3d-podium" aria-hidden="true"></div>
    <div class="academy-3d-book">
+    <div class="academy-3d-book-motion" aria-hidden="true">
     <div class="academy-3d-book-back"></div>
     <div class="academy-3d-book-pages"></div>
     <div class="academy-3d-book-spine"></div>
@@ -378,6 +379,8 @@ header{z-index:30}header .nav{position:relative}header .links{gap:clamp(8px,1vw,
      <span class="academy-3d-book-name">MADRASA AL ISLAHUL<br/>ARABIYA</span>
      <span class="academy-3d-book-sub">WOMEN'S ONLINE MADRASA</span>
     </div>
+    </div>
+    <button class="academy-3d-book-hit" type="button" aria-label="Tap the Academy book to make it gently bounce"></button>
    </div>
   </div>
  </div>

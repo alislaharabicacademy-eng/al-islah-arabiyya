@@ -85,8 +85,8 @@
   }
   scheduleScroll();
 
-  // Gentle desktop pointer parallax. The model is purely decorative, so no
-  // gesture is captured and mobile scroll remains native.
+  // Gentle desktop pointer parallax. No gesture is captured; the book's
+  // separate click target leaves mobile scroll native.
   function resetCamera(){
     camera.style.setProperty('--pointer-x','0deg');
     camera.style.setProperty('--pointer-y','0deg');
@@ -100,6 +100,33 @@
     camera.style.setProperty('--pointer-y',(-y*7).toFixed(1)+'deg');
   },{passive:true});
   scene.addEventListener('pointerleave',resetCamera,{passive:true});
+
+  // A real button receives tap/click/keyboard activation, never pointermove
+  // or pointerdown, so ordinary scrolling and pinch gestures stay native.
+  const bookHit=scene.querySelector('.academy-3d-book-hit');
+  const bookMotion=scene.querySelector('.academy-3d-book-motion');
+  if(bookHit&&bookMotion){
+    let lastHaptic=-Infinity;
+    bookHit.addEventListener('click',()=>{
+      if(reduceMotion.matches)return;
+      bookMotion.classList.remove('academy-book-reacting');
+      // Restart cleanly even if the previous spring is still settling.
+      void bookMotion.offsetWidth;
+      bookMotion.classList.add('academy-book-reacting');
+      const now=performance.now();
+      if(now-lastHaptic>=200&&typeof navigator.vibrate==='function'){
+        lastHaptic=now;
+        try{navigator.vibrate([12,22,10]);}catch{/* visual feedback still works */}
+      }
+    });
+    bookMotion.addEventListener('animationend',event=>{
+      if(event.target===bookMotion&&event.animationName==='academyBookTouchSpring')
+        bookMotion.classList.remove('academy-book-reacting');
+    });
+    const resetBookMotion=()=>{if(reduceMotion.matches)bookMotion.classList.remove('academy-book-reacting');};
+    if(reduceMotion.addEventListener)reduceMotion.addEventListener('change',resetBookMotion);
+    else reduceMotion.addListener(resetBookMotion);
+  }
 
   // Reference-inspired dimensional card transitions, scoped to aesthetic
   // cards only. No modifications to links, forms, auth or exam results.
