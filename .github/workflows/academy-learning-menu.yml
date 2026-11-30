@@ -1,0 +1,19 @@
+name: Academy Learning Centre menu
+on:
+  pull_request:
+    paths: ['academy-learning.js','academy-learning-ui.css','admin.html','tests/academy-learning-menu.test.mjs','.github/workflows/academy-learning-menu.yml']
+  push:
+    branches: [main]
+    paths: ['academy-learning.js','academy-learning-ui.css','admin.html','tests/academy-learning-menu.test.mjs','.github/workflows/academy-learning-menu.yml']
+permissions:
+  contents: read
+jobs:
+  learning-menu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check academy-learning.js
+      - run: node --test tests/academy-learning-menu.test.mjs

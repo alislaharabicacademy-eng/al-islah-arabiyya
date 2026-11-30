@@ -56,3 +56,6 @@
 
 /academy-learning.js
   Cache-Control: no-cache
+
+/academy-learning-ui.css
+  Cache-Control: no-cache
