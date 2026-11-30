@@ -78,3 +78,6 @@
 
 /teacher-login
   Cache-Control: no-store, must-revalidate
+
+/academy-live-classes.js
+  Cache-Control: no-cache

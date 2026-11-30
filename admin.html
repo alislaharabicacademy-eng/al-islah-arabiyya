@@ -911,7 +911,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendEmailVerification,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import{mountLearningAdmin}from'./academy-learning.js?v=98-six-cards';
+import{mountLearningAdmin}from'./academy-learning.js?v=100-live-course';
 import{initAcademyNotices}from'./academy-notices-admin.js';
 import{initExamAdmin}from'./exam-admin.js';
 import{initExamSessionAdmin}from'./exam-session-admin.js';
@@ -963,7 +963,7 @@ $('linkPasswordForm').onsubmit=async e=>{e.preventDefault();const user=auth.curr
 $('signOut').onclick=()=>signOut(auth);
 let active=false;
  const notices=initAcademyNotices({db,allow:()=>active,courseKey,courseYearOf});
- const learningAdmin=mountLearningAdmin({db,root:$('learningAdmin'),allow:()=>active,onBackup:()=>{switchTab('teachers');$('showTeacherManagement').click();requestAnimationFrame(()=>$('adminDataBackup').scrollIntoView({behavior:'smooth',block:'start'}))}});
+ const learningAdmin=mountLearningAdmin({db,root:$('learningAdmin'),allow:()=>active,courseKey,onBackup:()=>{switchTab('teachers');$('showTeacherManagement').click();requestAnimationFrame(()=>$('adminDataBackup').scrollIntoView({behavior:'smooth',block:'start'}))}});
 onAuthStateChanged(auth,async user=>{
   // Server rules separately enforce access to all academy data.
   active=false;
@@ -3428,7 +3428,7 @@ async function adminEncryptedBackupDownload(){
  if(!$('adminBackupUnderstand').checked){status.textContent='Please confirm that you will store the password safely.';return}
  if(!globalThis.crypto?.subtle||!globalThis.crypto?.getRandomValues){status.textContent='Encryption is unavailable on this browser. Open the secure HTTPS website in Chrome.';return}
  button.disabled=true;
- const top=['courses','classSubjects','students','teachers','teacherAccess','teacherRosters','applications','teacherInvites','teacherSubmissions','teacherSalaryEvents','examResults','examResultLookups','studentAccess','academyCounters','studentIdRegistry','examSessions','examAnnouncements','academyNoticeHistory','learningPublications'];
+ const top=['courses','classSubjects','students','teachers','teacherAccess','teacherRosters','applications','teacherInvites','teacherSubmissions','teacherSalaryEvents','examResults','examResultLookups','studentAccess','academyCounters','studentIdRegistry','examSessions','examAnnouncements','academyNoticeHistory','learningPublications','liveClassSchedules'];
  const documents=[],teacherIds=new Set(),backupStudentIds=new Set();
  try{
   for(const name of top){
@@ -3449,13 +3449,13 @@ async function adminEncryptedBackupDownload(){
    for(const request of requests.docs)documents.push({path:request.ref.path,data:adminBackupConvert(request.data())});
   }
   for(const studentId of backupStudentIds){
-   for(const [name,sub] of [['learningStudentInbox','items'],['studentAnnouncements','notices']]){
+   for(const [name,sub] of [['learningStudentInbox','items'],['studentAnnouncements','notices'],['liveClassStudentInbox','items']]){
     const snap=await getDocs(collection(db,name,studentId,sub));
     for(const item of snap.docs)documents.push({path:item.ref.path,data:adminBackupConvert(item.data())});
    }
   }
   for(const teacherId of new Set([...ids,'admin'])){
-   for(const [name,sub] of [['learningTeacherDrafts','items'],['learningResponses','items'],['teacherAnnouncements','notices']]){
+   for(const [name,sub] of [['learningTeacherDrafts','items'],['learningResponses','items'],['teacherAnnouncements','notices'],['liveClassTeacherInbox','items']]){
     const snap=await getDocs(collection(db,name,teacherId,sub));
     for(const item of snap.docs)documents.push({path:item.ref.path,data:adminBackupConvert(item.data())});
    }

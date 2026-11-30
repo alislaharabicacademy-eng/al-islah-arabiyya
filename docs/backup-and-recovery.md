@@ -38,3 +38,5 @@ References:
 
 ## Learning Centre extension
 The encrypted browser export includes learning publications, student inbox items, teacher drafts, homework/practice responses, feedback and private announcement inboxes for current known account IDs, as well as examination sessions. It remains a manual selected-collection snapshot, not a full database restore tool. Automatic managed backups remain disabled unless paid billing is explicitly authorized. For recovery, preserve the encrypted archive and passphrase separately; test decryption and restoration in an isolated environment before any production import.
+
+The manual encrypted export also includes course-wide live class schedules and their student/teacher recipient inboxes for known account and enrolled record IDs.

@@ -442,6 +442,18 @@ service cloud.firestore {
         && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time);
       allow update, delete: if isAdmin();
     }
+    // Course-wide live sessions use separate private recipient inboxes.
+    match /liveClassSchedules/{itemId} {
+      allow read, write: if isAdmin();
+    }
+    match /liveClassStudentInbox/{studentId}/items/{itemId} {
+      allow read: if isAdmin() || learningStudent(studentId);
+      allow write: if isAdmin();
+    }
+    match /liveClassTeacherInbox/{teacherId}/items/{itemId} {
+      allow read: if isAdmin() || signedInTeacher(teacherId);
+      allow write: if isAdmin();
+    }
     match /learningPublications/{itemId} {
       allow read, write: if isAdmin();
     }
