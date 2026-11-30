@@ -59,3 +59,22 @@
 
 /academy-learning-ui.css
   Cache-Control: no-cache
+
+# Always revalidate the portal shell; private dashboard records are never cached.
+/admin.html
+  Cache-Control: no-store, must-revalidate
+
+/admin
+  Cache-Control: no-store, must-revalidate
+
+/student-login.html
+  Cache-Control: no-store, must-revalidate
+
+/student-login
+  Cache-Control: no-store, must-revalidate
+
+/teacher-login.html
+  Cache-Control: no-store, must-revalidate
+
+/teacher-login
+  Cache-Control: no-store, must-revalidate
