@@ -162,6 +162,7 @@ footer{background:#0a3526;color:#e1d2ab;text-align:center;padding:22px 14px;font
 <p class="note"><strong>Account Security:</strong> First select your Madrasa-approved verified email or Google account. Then enter your official ALIA Student ID and Date of Birth to open your private dashboard. The five-digit Student ID and DOB alone are not secure passwords. To view a public published result without an account, use the <a href="exam-results.html"><strong>Exam Checker</strong></a> with its separate private Exam Access ID or result reference code.</p>
 </main><footer>© Madrasa Al Islahul Arabiya · Faith · Learning · Excellence</footer>
 <script type="module">
+import{mountStudentMeetingLinks}from'./teacher-meeting-links.js?v=101';
 import{mountLiveClassInbox}from'./academy-live-classes.js?v=100';
 import{mountLearningStudent}from'./academy-learning.js?v=100-live-course';
 import{attachAcademyInbox}from'./academy-notices-inbox.js';
@@ -453,6 +454,7 @@ async function loadPrivateDashboard(user,token){
     attachAcademyInbox({db,kind:'student',id:access.studentId||accessDoc.id,container:card,isCurrent:()=>token===loadingToken&&auth.currentUser?.uid===user.uid});
     mountLearningStudent({db,id:accessDoc.id,container:card,isCurrent:()=>token===loadingToken&&auth.currentUser?.uid===user.uid,access,resultCount:count});
     mountLiveClassInbox({db,id:accessDoc.id,kind:'student',container:card,isCurrent:()=>token===loadingToken&&auth.currentUser?.uid===user.uid});
+    mountStudentMeetingLinks({db,id:accessDoc.id,access,courseName:className,container:card,isCurrent:()=>token===loadingToken&&auth.currentUser?.uid===user.uid});
    await attachPersonalIdCard({db,kind:'student',holderId:access.studentId||accessDoc.id,container:card,
     isCurrent:()=>token===loadingToken&&auth.currentUser?.uid===user.uid});
   }
