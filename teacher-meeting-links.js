@@ -52,17 +52,36 @@ export function mountTeacherMeetingLinks({db,id,container,isCurrent}){
  const off=onSnapshot(collection(db,'teacherMeetingLinks',id,'items'),snap=>{if(!alive())return;saved=records(snap);const first=!savedReady;savedReady=true;if(first)fill();else updateCount();showSaved();if(first)status.textContent=rosterReady?'Choose a class to save its link.':'Loading assigned classes…'},()=>{if(alive()){savedReady=false;updateCount();status.textContent='Meeting links unavailable. Refresh your login.'}});
  return{setAssignments,stop(){closed=true;off();box.remove()}}
 }
-export function mountStudentMeetingLinks({db,id,access,courseName,container,isCurrent}){
- const box=node('section',undefined,'learning-centre teacher-meeting-links'),list=node('div');box.append(node('h3','My Class Timings & Meeting Links'),list);container.prepend(box);
+
+export function subjectMeetingFor(assignment,assignments,meetings){
+ const subject=string(assignment.subject).trim(),candidates=meetings.filter(v=>string(v.subject).trim()===subject);
+ if(assignment.teacherId){const exact=candidates.filter(v=>v.teacherId===assignment.teacherId);return exact.length===1?exact[0]:null}
+ const peers=assignments.filter(a=>string(a.subject).trim()===subject);
+ return peers.length===1&&candidates.length===1?candidates[0]:null
+}
+export function createSubjectJoinSlot(row,assignment,timingNode){
+ const host=node('div',undefined,'subject-join-slot');row.append(host);
+ const slot={assignment,host,timingNode};updateSubjectJoinSlot(slot,null,'loading');return slot
+}
+function updateSubjectJoinSlot(slot,meeting,state){
+ const {assignment,host,timingNode}=slot;host.replaceChildren();
+ timingNode.textContent='🕒 Class timing: '+(meeting?.timing||assignment.timing||'Not scheduled');
+ const url=meeting&&safeLiveMeetingLink(meeting.url);
+ if(url){const action=node('a','▶ Join Class','subject-join-action');action.href=url;action.target='_blank';action.rel='noopener noreferrer';host.append(action)}
+ else{const action=node('button','▶ Join Class','subject-join-action');action.type='button';action.disabled=true;host.append(action,node('small',state==='loading'?'Checking class link…':state==='error'?'Link unavailable. Please refresh.':'Waiting for teacher to save meeting link.'))}
+}
+export function mountStudentMeetingLinks({db,id,access,courseName,container,isCurrent,slots}){
+ const inline=Array.isArray(slots),box=inline?container:node('section',undefined,'learning-centre teacher-meeting-links'),list=inline?null:node('div');if(!inline){box.append(node('h3','My Class Timings & Meeting Links'),list);container.prepend(box)}
+ const show=(meetings,state)=>{if(inline){const assignments=slots.map(s=>s.assignment);for(const slot of slots)updateSubjectJoinSlot(slot,subjectMeetingFor(slot.assignment,assignments,meetings),state);return}list.replaceChildren();for(const v of meetings)list.append(card(v,courseName));if(!meetings.length)list.textContent=state==='loading'?'Loading teacher meeting links…':state==='error'?'Meeting links unavailable. Refresh or contact Admin.':'Your teacher has not saved a class meeting link yet.'};
  const course=string(access.course),batch=string(access.batch);
- if(!course){list.textContent='Your course is not assigned yet.';return()=>{}}
- list.textContent='Loading teacher meeting links…';
+ if(!course){show([],'empty');return()=>{}}
+ show([],'loading');
  let stopped=false,observer,off=()=>{};
  const stop=()=>{if(stopped)return;stopped=true;observer?.disconnect();off()};
  const alive=()=>!stopped&&isCurrent()&&box.isConnected;
  // Both constraints are needed by the server rules. A moved student cannot
  // query a former course or a different batch, even using a modified client.
  const q=query(collection(db,'teacherMeetingInbox',id,'items'),where('courseId','==',course),where('batch','in',batch?['',batch]:['']));
- off=onSnapshot(q,snap=>{if(!alive()){stop();return}list.replaceChildren();const all=records(snap).sort((a,b)=>string(a.subject).localeCompare(string(b.subject)));for(const v of all)list.append(card(v,courseName));if(!all.length)list.textContent='Your teacher has not saved a class meeting link yet.'},()=>{if(alive())list.textContent='Meeting links unavailable. Refresh or contact Admin.';else stop()});
+ off=onSnapshot(q,snap=>{if(!alive()){stop();return}const all=records(snap).sort((a,b)=>string(a.subject).localeCompare(string(b.subject)));show(all,'ready')},()=>{if(alive())show([],'error');else stop()});
  if('MutationObserver'in window){observer=new MutationObserver(()=>{if(!alive())stop()});observer.observe(document.body,{childList:true,subtree:true})}return stop
 }

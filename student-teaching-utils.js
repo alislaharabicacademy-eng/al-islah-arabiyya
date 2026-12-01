@@ -31,9 +31,9 @@ export function studentTeachingAssignments(student,teachers){
    if(assignedBatch&&assignedBatch!==studentBatch)continue;
    if(studentCourse==='maktab'&&!assignedBatch)continue;
    const timing=text(entry.timing),kitab=text(entry.kitab);
-   const key=[teacherName.toLowerCase(),subject.toLowerCase(),kitab.toLowerCase(),timing.toLowerCase()].join('|');
+   const teacherId=text(teacher.id),key=[teacherId||teacherName.toLowerCase(),subject.toLowerCase(),kitab.toLowerCase(),timing.toLowerCase()].join('|');
    if(seen.has(key))continue;
-   seen.add(key);assignments.push({subject,teacherName,timing,...(kitab?{kitab}:{})});
+   seen.add(key);assignments.push({subject,teacherName,timing,...(kitab?{kitab}:{}),...(teacherId?{teacherId}:{})});
   }
  }
  return assignments.sort((a,b)=>a.subject.localeCompare(b.subject,'en')||

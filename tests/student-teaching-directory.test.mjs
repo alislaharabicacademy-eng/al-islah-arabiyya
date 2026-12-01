@@ -85,3 +85,10 @@ test('audited Admin Student Preview shows the same course/batch teacher & Kitab 
  assert.ok(audit>0 && privateTeachersRead>audit,'Admin audit must happen BEFORE private teachers are read');
  assert.doesNotMatch(preview,/setDoc\(doc\(db,'teachers'/);
 });
+
+test('Teacher identity distinguishes same-subject teachers without exposing profile data',()=>{
+ const t=[{id:'t1',name:'Teacher',email:'private@example.com',assignments:[{course:'alima',subject:'Fiqh'}]},{id:'t2',name:'Teacher',assignments:[{course:'alima',subject:'Fiqh'}]}];
+ const a=studentTeachingAssignments({course:'alima'},t);
+ assert.deepEqual(a.map(x=>x.teacherId),['t1','t2']);
+ assert.equal(JSON.stringify(a).includes('private@example.com'),false);
+});
