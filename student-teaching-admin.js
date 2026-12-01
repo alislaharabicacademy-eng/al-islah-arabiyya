@@ -2,17 +2,17 @@
  * into the existing private studentAccess grant. This avoids exposing
  * teacherRosters (which contains student names) to students. */
 import {collection,doc,getDocs,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import {studentTeachingAssignments} from './student-teaching-utils.js';
+import {studentTeachingAssignments} from './student-teaching-utils.js?v=102';
 
 export async function teachingSnapshotForStudent(db,student){
  const snap=await getDocs(collection(db,'teachers'));
- return studentTeachingAssignments(student,snap.docs.map(d=>d.data()));
+ return studentTeachingAssignments(student,snap.docs.map(d=>({...d.data(),id:d.id})));
 }
 export async function syncStudentTeachingDirectory(db){
  const [teachers,grants]=await Promise.all([
   getDocs(collection(db,'teachers')),getDocs(collection(db,'studentAccess'))
  ]);
- const directory=teachers.docs.map(d=>d.data());
+ const directory=teachers.docs.map(d=>({...d.data(),id:d.id}));
  const changes=[];
  for(const grant of grants.docs){
   const existing=grant.data();

@@ -2,8 +2,9 @@ import {collection,doc,getDoc,getDocs,addDoc,query,where,limit,serverTimestamp} 
 import {photoAvatar} from './profile-photo.js';
 import {validFeeLedger} from './fee-ledger-utils.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
-import {studentTeachingAssignments} from './student-teaching-utils.js';
+import {studentTeachingAssignments} from './student-teaching-utils.js?v=102';
 import {createClassFirstStudentPicker} from './student-class-selector.js';
+import{mountStudentMeetingLinks,createSubjectJoinSlot}from'./teacher-meeting-links.js?v=102';
 
 
 /**
@@ -34,6 +35,7 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
  // A student never reads /teachers: their live dashboard only reads their own
  // admin-published, verified /studentAccess grant.
  function renderTeachingPreview(card,student,access,teachingAssignments){
+ const slots=[];
   const section=document.createElement('section');section.className='exam-card';
   section.style.cssText='margin-top:17px;border:1px solid #cfdfd5;background:linear-gradient(120deg,#f5fbf7,#fffdf6);';
   const heading=document.createElement('h4');heading.textContent='📚 My Subjects, Kitabs & Assigned Teachers';
@@ -54,10 +56,10 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
     const kitab=document.createElement('p');kitab.style.cssText='margin:3px 0 0;font-size:14px;color:#456353;';
     kitab.textContent='📕 Kitab / Book: '+String(assignment.kitab);row.append(kitab);
    }
-   if(assignment.timing){
-    const timing=document.createElement('p');timing.style.cssText='margin:3px 0 0;font-size:13px;color:#456353;';
-    timing.textContent='🕒 Class timing: '+String(assignment.timing);row.append(timing);
-   }
+   const timing=document.createElement('p');
+   timing.style.cssText='margin:3px 0 0;font-size:13px;color:#456353;';
+   timing.textContent='🕒 Class timing: '+String(assignment.timing||'Not scheduled');
+   row.append(timing);slots.push(createSubjectJoinSlot(row,assignment,timing));
    section.append(row);
   }
   if(access?.enabled===true){
@@ -72,7 +74,7 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
    note.textContent='Preview only: no active approved Student Login for this student. Approve access in Student Details to publish private assignments.';
    section.append(note);
   }
-  card.append(section);
+  card.append(section);return slots;
  }
  function render(student,studentId,access,results,teachingAssignments){
   cards.replaceChildren();
@@ -91,7 +93,7 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
   const badge=document.createElement('span');badge.className='tag';
   badge.textContent='Academy Academic Record · Read-only';card.append(badge);
   if(access?.enabled===false)line(card,'Student/guardian login is disabled. Academy records can still be previewed by authorized administrators.');
-  renderTeachingPreview(card,student,access,teachingAssignments);
+  const meetingSlots=renderTeachingPreview(card,student,access,teachingAssignments);
   const feeData={...access,...student,
    feeLedger:validFeeLedger(student.feeLedger||access?.feeLedger),
    feeMonthlyRate:Number(access?.feeMonthlyRate)||0,
@@ -138,7 +140,7 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
   if(!certificates.length)line(card,'No competition certificates issued yet.');
   else for(const cert of certificates)
    line(card,String(cert.eventName||'Competition')+' · '+String(cert.award||'Participation')+' · '+String(cert.eventDate||''));
-  cards.append(card);
+  cards.append(card);return{card,meetingSlots};
  }
  async function show(user){
   const request=++generation;
@@ -182,8 +184,9 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
     ]);
     if(selectRequest!==generation||auth.currentUser?.uid!==user.uid)return;
     if(!student.exists())throw Error('Student record no longer exists.');
-    const teachingAssignments=studentTeachingAssignments(student.data(),teachers.docs.map(d=>d.data()));
-    render(student.data(),selected,access.exists()?access.data():null,exams.docs,teachingAssignments);
+    const teachingAssignments=studentTeachingAssignments(student.data(),teachers.docs.map(d=>({...d.data(),id:d.id})));
+    const view=render(student.data(),selected,access.exists()?access.data():null,exams.docs,teachingAssignments);
+    mountStudentMeetingLinks({db,id:selected,access:student.data(),courseName:student.data().course,container:view.card,slots:view.meetingSlots,isCurrent:()=>selectRequest===generation&&auth.currentUser?.uid===user.uid});
     details.hidden=false;
     status.textContent='✓ Read-only student preview opened. Access recorded in the Academy security audit.';
    }catch(error){

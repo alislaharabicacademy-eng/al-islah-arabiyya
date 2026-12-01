@@ -4,7 +4,7 @@ import{doc,getDoc,setDoc,collection,getDocs,query,where}from'https://www.gstatic
 import{normalizeStudentCode,validateStudentDOB,makeStudentDobVerifier}from'./student-dob-verifier.js';
 import{isProfilePhoto}from'./profile-photo.js';
 import{validFeeLedger}from'./fee-ledger-utils.js';
-import{teachingSnapshotForStudent}from'./student-teaching-admin.js';
+import{teachingSnapshotForStudent}from'./student-teaching-admin.js?v=102';
 export function initStudentAccountAdmin({db}){
  const $=id=>document.getElementById(id);
  const panel=$('studentAccountPanel'),status=$('studentAccountStatus');
