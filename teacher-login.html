@@ -151,6 +151,7 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 </main>
 <footer>© Madrasa Al Islahul Arabiya · Authorized Teachers Only</footer>
 <script type="module">
+import{mountTeacherMeetingLinks}from'./teacher-meeting-links.js?v=101';
 import{mountLiveClassInbox}from'./academy-live-classes.js?v=100';
 import{mountLearningTeacher}from'./academy-learning.js?v=100-live-course';
 import{attachAcademyInbox}from'./academy-notices-inbox.js';
@@ -363,6 +364,7 @@ async function showPersonalTeacherDashboard(user,version,linked,{dual=false}={})
   mountLearningTeacher({db,id,container:$('teacherInbox'),isCurrent:stillCurrent});
   liveViewSubscriptions.push(mountLiveClassInbox({db,id,kind:'teacher',container:$('teacherInbox'),isCurrent:stillCurrent}));
   liveViewSubscriptions.push(attachAcademyInbox({db,kind:'teacher',id,container:$('teacherInbox'),isCurrent:stillCurrent}));
+  const meetingLinks=mountTeacherMeetingLinks({db,id,container:$('teacherInbox'),isCurrent:stillCurrent});liveViewSubscriptions.push(meetingLinks.stop);
  const accessEnded=()=>{
   if(!stillCurrent())return;
   ++checkVersion;stopLiveView();showLogin();
@@ -379,6 +381,7 @@ async function showPersonalTeacherDashboard(user,version,linked,{dual=false}={})
   if(!stillCurrent())return;
   const roster=snapshot.exists()?snapshot.data():{};
   renderPersonalAssignments(Array.isArray(roster.assignments)?roster.assignments:[]);
+  meetingLinks.setAssignments(roster.assignments);
  },error=>{
   if(!stillCurrent())return;
   $('teacherAssignments').textContent='Could not refresh your classes: '+friendlyError(error);

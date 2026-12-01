@@ -1,6 +1,6 @@
 import{readFileSync}from'node:fs';
 import{initializeTestEnvironment,assertFails,assertSucceeds}from'@firebase/rules-unit-testing';
-import{doc,getDoc,getDocs,setDoc,collection,serverTimestamp,query,where,updateDoc}from'firebase/firestore';
+import{doc,getDoc,getDocs,setDoc,collection,serverTimestamp,query,where,updateDoc,deleteDoc}from'firebase/firestore';
 
 const projectId='demo-course-exams-'+process.pid;
 const env=await initializeTestEnvironment({
@@ -134,5 +134,34 @@ try{
  await assertFails(setDoc(doc(guardianDb,...sl),live));
  await assertFails(setDoc(doc(teacherDb,...tl),live));
  log('Live class student/teacher inboxes: approved recipients only; admin-only publishing.');
+
+ // Teacher-managed regular links are limited to actual assignment + roster row.
+ await setDoc(doc(adminDb,'studentAccess','student1'),{enabled:true,course:'muallama',batch:'A'},{merge:true});
+ await setDoc(doc(adminDb,'studentAccess','student2'),{enabled:true,course:'muallama',batch:'B'},{merge:true});
+ await setDoc(doc(adminDb,'teacherRosters','teacher1'),{assignments:[{course:'muallama',batch:'A',subject:'Fiqh',students:[{id:'student1',name:'Test Student'}]}]});
+ const mid='abcdefghijklmnopqrst',own=['teacherMeetingLinks','teacher1','items',mid],delivery=['teacherMeetingInbox','student1','items','teacher1__'+mid];
+ const m={teacherId:'teacher1',meetingId:mid,courseId:'muallama',batch:'A',subject:'Fiqh',timing:'2:30 PM IST',url:'https://meet.google.com/example',assignmentIndex:0,updatedAt:serverTimestamp()};
+ await assertSucceeds(setDoc(doc(teacherDb,...own),{...m,recipientIds:['student1']}));
+ await assertSucceeds(setDoc(doc(teacherDb,...delivery),{...m,studentIndex:0}));
+ await assertFails(setDoc(doc(teacherDb,'teacherMeetingInbox','student2','items','teacher1__'+mid),{...m,studentIndex:0}));
+ await assertFails(setDoc(doc(teacherDb,...delivery),{...m,courseId:'alima',studentIndex:0}));
+ await assertFails(setDoc(doc(teacherDb,...delivery),{...m,subject:'Hadith',studentIndex:0}));
+ await assertFails(setDoc(doc(teacherDb,...delivery),{...m,studentIndex:3}));
+ await assertFails(setDoc(doc(teacherDb,...delivery),{...m,url:'javascript:alert(1)',studentIndex:0}));
+ await assertFails(setDoc(doc(guardianDb,...delivery),{...m,studentIndex:0}));
+ await assertSucceeds(getDoc(doc(guardianDb,...delivery)));
+ await assertSucceeds(getDocs(query(collection(guardianDb,'teacherMeetingInbox','student1','items'),where('courseId','==','muallama'),where('batch','in',['','A']))));
+ await assertFails(getDocs(collection(guardianDb,'teacherMeetingInbox','student1','items')));
+ await assertFails(getDoc(doc(student2Db,...delivery)));
+ await assertFails(getDoc(doc(publicDb,...delivery)));
+ await assertFails(getDoc(doc(guardianDb,...own)));
+ await setDoc(doc(adminDb,'studentAccess','student1'),{batch:'B'},{merge:true});
+ await assertFails(getDoc(doc(guardianDb,...delivery)));
+ await setDoc(doc(adminDb,'studentAccess','student1'),{batch:'A'},{merge:true});
+ await assertSucceeds(setDoc(doc(teacherDb,...delivery),{...m,url:'https://meet.google.com/updated',studentIndex:0}));
+ await setDoc(doc(adminDb,'teacherRosters','teacher1'),{assignments:[]});
+ await assertFails(setDoc(doc(teacherDb,...delivery),{...m,studentIndex:0}));
+ await assertSucceeds(deleteDoc(doc(teacherDb,...delivery)));
+ log('Teacher-owned meeting links: current assigned class and student roster only; cross-batch and public access blocked; removal works.');
  process.stdout.write('ALL FIRESTORE EXAM SECURITY TESTS PASS\n');
 }finally{await env.cleanup();}

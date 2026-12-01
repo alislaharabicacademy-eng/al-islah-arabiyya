@@ -3449,13 +3449,13 @@ async function adminEncryptedBackupDownload(){
    for(const request of requests.docs)documents.push({path:request.ref.path,data:adminBackupConvert(request.data())});
   }
   for(const studentId of backupStudentIds){
-   for(const [name,sub] of [['learningStudentInbox','items'],['studentAnnouncements','notices'],['liveClassStudentInbox','items']]){
+   for(const [name,sub] of [['learningStudentInbox','items'],['studentAnnouncements','notices'],['liveClassStudentInbox','items'],['teacherMeetingInbox','items']]){
     const snap=await getDocs(collection(db,name,studentId,sub));
     for(const item of snap.docs)documents.push({path:item.ref.path,data:adminBackupConvert(item.data())});
    }
   }
   for(const teacherId of new Set([...ids,'admin'])){
-   for(const [name,sub] of [['learningTeacherDrafts','items'],['learningResponses','items'],['teacherAnnouncements','notices'],['liveClassTeacherInbox','items']]){
+   for(const [name,sub] of [['learningTeacherDrafts','items'],['learningResponses','items'],['teacherAnnouncements','notices'],['liveClassTeacherInbox','items'],['teacherMeetingLinks','items']]){
     const snap=await getDocs(collection(db,name,teacherId,sub));
     for(const item of snap.docs)documents.push({path:item.ref.path,data:adminBackupConvert(item.data())});
    }

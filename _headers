@@ -81,3 +81,6 @@
 
 /academy-live-classes.js
   Cache-Control: no-cache
+
+/teacher-meeting-links.js
+  Cache-Control: no-cache

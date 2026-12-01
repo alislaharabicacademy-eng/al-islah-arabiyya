@@ -443,6 +443,66 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
     // Course-wide live sessions use separate private recipient inboxes.
+    // Regular teacher meeting links. Teacher authorization is checked against
+    // the current ADMIN-written roster, not a course value supplied by a client.
+    function meetingRoster(teacherId) {
+      return get(/databases/$(database)/documents/teacherRosters/$(teacherId)).data.assignments;
+    }
+    function meetingAssignment(v) {
+      return exists(/databases/$(database)/documents/teacherRosters/$(v.teacherId))
+        && meetingRoster(v.teacherId) is list
+        && v.assignmentIndex is int && v.assignmentIndex >= 0
+        && v.assignmentIndex < meetingRoster(v.teacherId).size()
+        && meetingRoster(v.teacherId)[v.assignmentIndex].course == v.courseId
+        && meetingRoster(v.teacherId)[v.assignmentIndex].batch == v.batch
+        && meetingRoster(v.teacherId)[v.assignmentIndex].subject == v.subject
+        && (!(v.courseId in ['maktab','childrens-quran-maktab']) || v.batch.size() > 0);
+    }
+    function meetingFields(v) {
+      return v.teacherId is string && v.teacherId.size() > 0 && v.teacherId.size() <= 150
+        && v.meetingId is string && v.meetingId.matches('^[A-Za-z0-9]{20}$')
+        && v.courseId is string && v.courseId.size() > 0 && v.courseId.size() <= 100
+        && v.batch is string && v.batch.size() <= 100
+        && v.subject is string && v.subject.size() > 0 && v.subject.size() <= 150
+        && v.timing is string && v.timing.size() > 0 && v.timing.size() <= 150
+        && v.url is string && v.url.size() <= 1000 && v.url.matches('^https://[^ ]+$')
+        && v.updatedAt == request.time
+        && meetingAssignment(v);
+    }
+    function meetingRosterStudent(v, studentId) {
+      return v.studentIndex is int && v.studentIndex >= 0
+        && meetingRoster(v.teacherId)[v.assignmentIndex].students is list
+        && v.studentIndex < meetingRoster(v.teacherId)[v.assignmentIndex].students.size()
+        && meetingRoster(v.teacherId)[v.assignmentIndex].students[v.studentIndex].id == studentId;
+    }
+    function meetingStudentCourse(studentId) {
+      return get(/databases/$(database)/documents/studentAccess/$(studentId)).data;
+    }
+    match /teacherMeetingLinks/{teacherId}/items/{meetingId} {
+      allow read, delete: if isAdmin() || signedInTeacher(teacherId);
+      allow create, update: if isAdmin() || (signedInTeacher(teacherId)
+        && request.resource.data.keys().hasOnly(['teacherId','meetingId','courseId','batch','subject','timing','url','assignmentIndex','updatedAt','recipientIds'])
+        && request.resource.data.keys().hasAll(['teacherId','meetingId','courseId','batch','subject','timing','url','assignmentIndex','updatedAt','recipientIds'])
+        && request.resource.data.teacherId == teacherId
+        && request.resource.data.meetingId == meetingId
+        && request.resource.data.recipientIds is list
+        && request.resource.data.recipientIds.size() <= 499
+        && meetingFields(request.resource.data));
+    }
+    match /teacherMeetingInbox/{studentId}/items/{deliveryId} {
+      allow read: if isAdmin() || (learningStudent(studentId)
+        && resource.data.courseId == meetingStudentCourse(studentId).course
+        && (resource.data.batch == '' || resource.data.batch == meetingStudentCourse(studentId).batch));
+      allow create, update: if isAdmin() || (
+        request.resource.data.keys().hasOnly(['teacherId','meetingId','courseId','batch','subject','timing','url','assignmentIndex','updatedAt','studentIndex'])
+        && request.resource.data.keys().hasAll(['teacherId','meetingId','courseId','batch','subject','timing','url','assignmentIndex','updatedAt','studentIndex'])
+        && signedInTeacher(request.resource.data.teacherId)
+        && deliveryId == request.resource.data.teacherId + '__' + request.resource.data.meetingId
+        && meetingFields(request.resource.data)
+        && meetingRosterStudent(request.resource.data,studentId));
+      allow delete: if isAdmin() || (signedInTeacher(resource.data.teacherId)
+        && deliveryId == resource.data.teacherId + '__' + resource.data.meetingId);
+    }
     match /liveClassSchedules/{itemId} {
       allow read, write: if isAdmin();
     }

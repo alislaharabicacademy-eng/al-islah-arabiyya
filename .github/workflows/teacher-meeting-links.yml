@@ -1,0 +1,19 @@
+name: Teacher-managed meeting links
+on:
+  pull_request:
+    paths: ['teacher-meeting-links.js','teacher-login.html','student-login.html','firestore.rules','tests/teacher-meeting-links.test.mjs','.github/workflows/teacher-meeting-links.yml']
+  push:
+    branches: [main]
+    paths: ['teacher-meeting-links.js','teacher-login.html','student-login.html','firestore.rules','tests/teacher-meeting-links.test.mjs','.github/workflows/teacher-meeting-links.yml']
+permissions:
+  contents: read
+jobs:
+  teacher-meeting-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check teacher-meeting-links.js
+      - run: node --test tests/teacher-meeting-links.test.mjs
