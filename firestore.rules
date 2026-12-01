@@ -1690,9 +1690,7 @@ service cloud.firestore {
         && signedInTeacher(request.resource.data.teacherId)
         && deliveryId == request.resource.data.teacherId + '__' + request.resource.data.meetingId
         && meetingFields(request.resource.data)
-        && meetingRosterStudent(request.resource.data,studentId)
-        && (!exists(/databases/$(database)/documents/teacherMeetingInbox/$(studentId)/items/$(deliveryId))
-          || resource.data.teacherId == request.resource.data.teacherId));
+        && meetingRosterStudent(request.resource.data,studentId));
       allow delete: if isAdmin() || (signedInTeacher(resource.data.teacherId)
         && deliveryId == resource.data.teacherId + '__' + resource.data.meetingId);
     }
