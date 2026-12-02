@@ -33,9 +33,9 @@ body{margin:0;background:#edf2ed;color:var(--ink);font:15px/1.6 system-ui,-apple
 .workspace{max-width:1470px;margin:20px auto 60px;padding:0 16px;display:grid;grid-template-columns:minmax(295px,400px) minmax(0,1fr);gap:24px;align-items:start}
 .editor{background:#fff;border:1px solid #d7e1d9;box-shadow:0 12px 38px #132b1c12;border-radius:18px;padding:23px;position:sticky;top:12px}
 .editor h2{font:700 24px Georgia,serif;color:var(--forest);margin:0 0 4px}
-.editor p{font-size:13px;color:#65756b;margin:0 0 12px}
-label{display:block;margin-top:13px;font-size:13px;font-weight:750;color:#2a4b3a}
-input,textarea,select{display:block;width:100%;padding:11px 12px;margin-top:5px;background:#fcfffd;border:1px solid #bfd2c4;border-radius:9px;color:#213c2b;font:inherit;outline-offset:2px}
+.editor p{font-size:14px;color:#65756b;margin:0 0 12px}
+label{display:block;margin-top:13px;font-size:14px;font-weight:750;color:#2a4b3a}
+input,textarea,select{display:block;width:100%;padding:11px 12px;margin-top:5px;background:#fcfffd;border:1px solid #bfd2c4;border-radius:9px;color:#213c2b;font:inherit;font-size:16px;font-weight:600;outline-offset:2px}
 input:focus,textarea:focus,select:focus{border-color:#237a58;outline:2px solid #237a5822}
 textarea{resize:vertical;min-height:205px;line-height:1.65}
 label small{display:block;color:#718376;font-weight:400;margin-top:3px}
@@ -50,12 +50,12 @@ label small{display:block;color:#718376;font-weight:400;margin-top:3px}
 .language-choice p{margin:8px 0 0;font-size:12px}
 .paper[data-language="ta"] .letter-content{font-family:'Noto Sans Tamil','Latha','Nirmala UI',sans-serif;line-height:1.85}
 .paper[data-language="ar"] .letter-content{font-family:'Noto Naskh Arabic','Noto Sans Arabic','Amiri',serif;direction:rtl;text-align:right}
-.paper[data-language="ar"] .letter-body{font-size:17px;line-height:2.05}
-.paper[data-language="ar"] .recipient,.paper[data-language="ar"] .subject,.paper[data-language="ar"] .salutation{font-size:17px}
+.paper[data-language="ar"] .letter-body{font-size:19px;line-height:1.85}
+.paper[data-language="ar"] .recipient,.paper[data-language="ar"] .salutation,.paper[data-language="ar"] .letter-close{font-size:19px}.paper[data-language="ar"] .subject{font-size:20px}
 .paper[data-language="ar"] .signoff{margin-left:auto;margin-right:0}
 .paper[data-language="ar"] .meta{direction:rtl}
 .paper[data-language="ta"] .letter-body{line-height:1.95}
-#letterTo[dir="rtl"],#letterSubject[dir="rtl"],#letterGreeting[dir="rtl"],#letterBody[dir="rtl"],#letterClosing[dir="rtl"]{text-align:right;font-family:'Noto Naskh Arabic',serif;font-size:17px;line-height:1.9}
+#letterTo[dir="rtl"],#letterSubject[dir="rtl"],#letterGreeting[dir="rtl"],#letterBody[dir="rtl"],#letterClosing[dir="rtl"]{text-align:right;font-family:'Noto Naskh Arabic',serif;font-size:19px;line-height:1.85}
 #letterTo[lang="ta"],#letterSubject[lang="ta"],#letterGreeting[lang="ta"],#letterBody[lang="ta"],#letterClosing[lang="ta"]{font-family:'Noto Sans Tamil',sans-serif}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:11px}
 .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}
@@ -72,37 +72,37 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .masthead{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:3px solid var(--forest)}
 .masthead img{width:78px;height:78px;object-fit:contain;flex:none}
 .branding{min-width:0;flex:1}.branding h2{font:700 clamp(18px,2.5vw,28px) Georgia,serif;color:var(--forest);line-height:1.16;margin:0;overflow-wrap:anywhere}
-.branding .subtitle{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:#957333;font-weight:800;margin-top:4px}
-.branding .contact{font-size:10.5px;color:#607568;margin-top:6px;overflow-wrap:anywhere}
+.branding .subtitle{font-size:13px;text-transform:uppercase;letter-spacing:.14em;color:#957333;font-weight:800;margin-top:4px}
+.branding .contact{font-size:12px;font-weight:600;color:#405a49;margin-top:6px;overflow-wrap:anywhere}
 .gold-rule{height:5px;background:linear-gradient(90deg,var(--gold),#efddb1,var(--gold));margin-top:5px}
 .letter-content{padding-top:28px;flex:1}
-.meta{display:flex;justify-content:space-between;gap:20px;font-size:13px;margin-bottom:28px}
+.meta{display:flex;justify-content:space-between;gap:20px;font-size:15px;font-weight:600;margin-bottom:24px}
 .meta strong{color:#244d38}
-.recipient{font-size:14px;white-space:pre-line;overflow-wrap:anywhere;margin-bottom:23px}
-.subject{font-size:15px;line-height:1.5;margin:0 0 24px;color:#163a2a;overflow-wrap:anywhere}
+.recipient{font-size:16px;font-weight:600;white-space:pre-line;overflow-wrap:anywhere;margin-bottom:23px}
+.subject{font-size:18px;font-weight:700;line-height:1.5;margin:0 0 24px;color:#163a2a;overflow-wrap:anywhere}
 .subject span{font-weight:800;border-bottom:1px solid #a3b3a8;padding-bottom:2px}
-.salutation{font-weight:600;font-size:14px;margin-bottom:19px}
-.letter-body{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;min-height:50px}
+.salutation{font-weight:700;font-size:16px;margin-bottom:19px}
+.letter-body{font-size:16px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;min-height:50px}
 .letter-body.empty{color:#a5aaa4;font-style:italic}
-.letter-close{margin-top:28px;font-size:14px}
+.letter-close{margin-top:24px;font-size:16px;font-weight:600}
 .signoff{margin:38px 0 0 auto;max-width:240px;min-width:175px;text-align:center;break-inside:avoid}
 .signoff.without-signature{margin-top:22px}
 .signature-img{height:54px;width:190px;object-fit:contain;display:block;margin:0 auto}
 .signature-missing{height:54px;color:#a57b58;font-size:11px;display:flex;align-items:center;justify-content:center;border:1px dashed #eadccf}
 .sign-rule{width:85%;height:1px;background:#8ea295;margin:4px auto 6px}
-.sign-name{font-size:15px;font-weight:800;color:var(--forest);overflow-wrap:anywhere}
-.sign-role{font-size:12px;color:#697c6e}
-.paper-footer{margin-top:35px;padding-top:9px;border-top:2px solid #c7a86e;display:flex;justify-content:space-between;gap:9px;color:#677568;font-size:10px}
+.sign-name{font-size:17px;font-weight:800;color:var(--forest);overflow-wrap:anywhere}
+.sign-role{font-size:14px;font-weight:700;color:#405a49}
+.paper-footer{margin-top:35px;padding-top:9px;border-top:2px solid #c7a86e;display:flex;justify-content:space-between;gap:9px;color:#405a49;font-size:11px;font-weight:600}
 .paper-watermark{position:absolute;z-index:0;top:41%;left:33%;width:35%;height:auto;opacity:.045;filter:grayscale(1);pointer-events:none;mix-blend-mode:multiply}
 @media(max-width:1000px){.workspace{grid-template-columns:1fr}.editor{position:static}.paper{min-height:270mm}}
-@media(max-width:650px){.paper{padding:23px 19px;min-height:0}.paper::before{inset:10px}.masthead img{width:50px;height:50px}.branding h2{font-size:17px}.branding .contact{font-size:9px}.meta{margin-bottom:18px;flex-wrap:wrap}.letter-content{padding-top:19px}.letter-body{font-size:13px}}
+@media(max-width:650px){.paper{padding:23px 19px;min-height:0}.paper::before{inset:10px}.masthead img{width:50px;height:50px}.branding h2{font-size:19px}.branding .contact{font-size:11px}.meta{margin-bottom:18px;flex-wrap:wrap}.letter-content{padding-top:19px}.letter-body{font-size:16px}}
 @media print{
  @page{size:A4 portrait;margin:0}
  html,body{margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  .app-header,.notice,.editor,.preview-header,#gate{display:none!important}
  .workspace,.preview,.preview-surface{display:block!important;width:auto!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}
  .paper{width:210mm!important;max-width:none!important;min-height:297mm!important;margin:0!important;border:0!important;padding:17mm 17mm 15mm!important;box-shadow:none!important;overflow:visible!important}
- .paper::before{inset:8mm}.letter-body{font-size:14px}.branding h2{font-size:25px}
+ .paper::before{inset:8mm}.letter-body{font-size:16px}.branding h2{font-size:28px}
  .workspace[hidden]{display:none!important}
 }
 </style></head>
