@@ -5,6 +5,10 @@ import{normalizeStudentCode,validateStudentDOB,makeStudentDobVerifier}from'./stu
 import{isProfilePhoto}from'./profile-photo.js';
 import{validFeeLedger}from'./fee-ledger-utils.js';
 import{teachingSnapshotForStudent}from'./student-teaching-admin.js?v=102';
+function publicAdditionalEnrollments(student){
+ return (Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]).map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}));
+}
+
 export function initStudentAccountAdmin({db}){
  const $=id=>document.getElementById(id);
  const panel=$('studentAccountPanel'),status=$('studentAccountStatus');
@@ -93,6 +97,7 @@ export function initStudentAccountAdmin({db}){
     studentId:selected.id,email,enabled,studentCode:String(student.studentCode||''),...dobVerifier,...fees,teachingAssignments,
     studentName:String(student.name||'Student'),photoData:isProfilePhoto(student.photoData)?student.photoData:'',course:String(student.course||''),courseYear:student.course==='muballigha'&&![1,2].includes(Number(student.courseYear))?0:courseYearOf(student),
     batch:String(student.batch||''),state:String(student.state||'Active'),resultIds,
+    additionalEnrollments:publicAdditionalEnrollments(student),
     promotionHistory:Array.isArray(student.promotionHistory)?student.promotionHistory:[],
     competitionCertificates:Array.isArray(student.competitionCertificates)?student.competitionCertificates:[],
     createdAt:previous?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()
@@ -114,7 +119,7 @@ export function initStudentAccountAdmin({db}){
   const latestStudent=latest.exists()?latest.data():data;
   const fees=await feeSnapshot(latestStudent);
   const teachingAssignments=await teachingSnapshotForStudent(db,latestStudent);
-  const payload={...fees,teachingAssignments,
+  const payload={...fees,teachingAssignments,additionalEnrollments:publicAdditionalEnrollments(latestStudent),
    studentName:String(data.name||'Student'),studentCode,photoData:isProfilePhoto(data.photoData)?data.photoData:'',course:String(data.course||''),courseYear:data.course==='muballigha'&&![1,2].includes(Number(data.courseYear))?0:courseYearOf(data),
    batch:String(data.batch||''),state:String(data.state||'Active'),
    promotionHistory:Array.isArray(data.promotionHistory)?data.promotionHistory:[],

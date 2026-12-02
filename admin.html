@@ -542,7 +542,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
       <input type="hidden" id="teacherId">
       <details class="teacher-edit-section">
         <summary>📚 Class, Subject, Batch &amp; Timing</summary>
-        <p class="section-note">Assign subjects separately for each class. Batch selection is available for Maktab classes only.</p>
+        <p class="section-note">Assign subjects separately for each class. Choose a batch for each assignment. Existing non-Maktab assignments with no batch remain in Batch 1.</p>
         <div id="teacherSubjectRows"></div>
         <button type="button" class="secondary" id="addTeacherSubject">＋ Add Subject</button>
         <input id="teacherSubject" type="hidden">
@@ -796,7 +796,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 <p class="section-note">A new official ALIA Student ID is assigned only after Save. Earlier fees and attendance are <strong>not</strong> automatically recreated; record them separately using reliable historical records.</p>
 </fieldset>
 <div class="fields">
-<label>Official Student ID (Auto Generated)<input id="studentOfficialId" readonly placeholder="Automatically assigned after Save Student"></label><label>Student Name *<input id="studentName" required minlength="2" maxlength="120"></label><label>Course *<select id="studentCourse" required><option value="">Select course</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option><option value="maktab">Maktab Students</option></select></label><label>Academic Stage<input id="studentAcademicStage" readonly placeholder="Automatic from verified stage"><small>New Muballiga admissions begin in Year 1. Year 2 is a verified promotion. Aalima requires a separate admission-fee payment and approval.</small></label><label id="legacyStudyYearWrap" hidden>Verify Existing Student's Muballiga Year *<select id="legacyStudyYear"><option value="">Choose verified stage</option><option value="1">Muballiga 1st Year</option><option value="2">Muballiga 2nd Year</option></select><small>Legacy records without a saved year must be checked against previous academic records before saving. Never guess.</small></label><label id="studentBatchWrap" class="hidden">Maktab Batch <select id="studentBatch"><option value="">Choose batch</option></select></label><label>Parent / Guardian Name *<input id="studentGuardian" required minlength="2" maxlength="120"></label>
+<label>Official Student ID (Auto Generated)<input id="studentOfficialId" readonly placeholder="Automatically assigned after Save Student"></label><label>Student Name *<input id="studentName" required minlength="2" maxlength="120"></label><label>Course *<select id="studentCourse" required><option value="">Select course</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option><option value="maktab">Maktab Students</option></select></label><label>Academic Stage<input id="studentAcademicStage" readonly placeholder="Automatic from verified stage"><small>New Muballiga admissions begin in Year 1. Year 2 is a verified promotion. Aalima requires a separate admission-fee payment and approval.</small></label><label id="legacyStudyYearWrap" hidden>Verify Existing Student's Muballiga Year *<select id="legacyStudyYear"><option value="">Choose verified stage</option><option value="1">Muballiga 1st Year</option><option value="2">Muballiga 2nd Year</option></select><small>Legacy records without a saved year must be checked against previous academic records before saving. Never guess.</small></label><label id="studentBatchWrap" class="hidden">Course Batch <select id="studentBatch"><option value="">Choose batch</option></select></label><label>Parent / Guardian Name *<input id="studentGuardian" required minlength="2" maxlength="120"></label>
 <label>Date of Birth * (needed for secure Student Login)<input id="studentDob" type="date" required></label>
 <label>Parent / Student Contact Number *<input id="studentPhone" type="tel" required minlength="7" maxlength="25" pattern="[0-9+() .-]{7,25}"></label>
 <label>Contact Email (not automatically approved for login)<input id="studentEmail" type="email" maxlength="200" placeholder="guardian@example.com"></label>
@@ -854,7 +854,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 <div id="studentUpdateRequests"></div>
 </section>
 <section class="section"><h3>🎓 Official Students — Course-wise Directory</h3>
-<p class="section-note">Select a course to see its total enrolled students, then select a student to view details, Edit, Fees, Student Login and other options. Approved registration forms remain above in the review archive.</p>
+<p class="section-note">Select a course, then a batch, then a student. Move students between batches without deleting their existing record. Approved registration forms remain above in the review archive.</p>
 <div id="studentList"></div></section><section class="section"><h3>📅 Student Attendance · Subject-wise</h3><p class="section-note">Select a date to view attendance submitted by teachers.</p><input type="date" id="studentAttendanceDate"><button type="button" id="loadStudentAttendance">View Attendance</button><div id="studentAttendanceReport"></div></section>
 <details id="monthlyStudentAttendancePanel" class="section student-monthly-panel">
  <summary>📊 Monthly Student Attendance Report</summary>
@@ -910,7 +910,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 </details><section class="section" id="studentFeesPanel"><h3>💳 Student Monthly Fee Ledger · 12 Months</h3><p class="section-note">Select a student using “Fees / Receipt” in the list. Monthly fee is taken from Course Details. Mark paid only after receiving payment.</p><div class="fields"><label>Selected Student<input id="feeStudentName" readonly placeholder="Select a student below"></label><label>Fee Year<select id="feeYear"></select></label></div><div id="feeSummary" class="stats" style="margin:15px 0"></div><div id="feeMonths"></div><p id="feeStatus" class="status" role="status"></p><div class="actions"><button type="button" class="secondary" id="syncStudentFeeAccounts">🔄 Sync Fee History to Student Logins</button></div><p id="feeSyncStatus" class="section-note" aria-live="polite">Existing fee records can be published privately to approved student/guardian accounts using this button. Never share fee details publicly.</p></section></div><div id="tab-applications" class="tabpage hidden"><h3>New Student Applications</h3><div class="filterbar"><label for="applicationFilter">📩 Filter Applications by Course</label><select id="applicationFilter"><option value="all">All Courses</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option></select><span id="applicationFilterCount" class="badge">Loading…</span></div><p class="section-note">Applications submitted from the admission form will appear here after Firestore submission is configured.</p><button id="refreshApplications">↻ Refresh Applications</button><p id="applicationStatus" role="status"></p><div class="stats"><span class="stat" id="applicationCount">Applications: —</span></div><div id="applicationList"></div></div></div></main><footer>© Madrasa Al Islahul Arabiya · Secure Course Management</footer><script src="./course-eligibility.js"></script><script src="./course-curriculum.js"></script><script type="module">
 import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendEmailVerification,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,runTransaction,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{mountLearningAdmin}from'./academy-learning.js?v=100-live-course';
 import{initAcademyNotices}from'./academy-notices-admin.js';
 import{initExamAdmin}from'./exam-admin.js';
@@ -1429,6 +1429,51 @@ function updateHistoricIntakeVisibility(){
 }
 const isMaktabCourse=course=>['maktab','childrens-quran-maktab'].includes(courseKey(course));
 const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
+ // Keep legacy non-Maktab records untouched: blank batch is the existing Batch 1.
+ const displayStudentBatch=(course,batch)=>String(batch||'').trim()||(isMaktabCourse(course)?'Unassigned Batch':'Batch 1');
+ const storedStudentBatch=(course,batch)=>!isMaktabCourse(course)&&batch==='Batch 1'?'':batch;
+ function makeBatchPicker(course,current){
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','Select course batch');
+  select.add(new Option('Choose batch',''));
+  for(const batch of batchOptions)select.add(new Option(batch,batch));
+  if(current&&!batchOptions.includes(current)&&current!=='Unassigned Batch')select.add(new Option(current,current));
+  select.value=current||'';
+  return select;
+ }
+ async function addAnotherCourse(id,course,batch,joiningDate){
+  if(!active||!auth.currentUser)throw Error('Admin sign-in required.');
+  if(!courseRegistry.has(course)||!batchOptions.includes(batch))throw Error('Select a valid course and batch.');
+  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(joiningDate)||joiningDate>today||Number.isNaN(Date.parse(joiningDate))||new Date(joiningDate).toISOString().slice(0,10)!==joiningDate)throw Error('Select a valid joining date.');
+  if(course==='alima')throw Error('Aalima requires its existing separate verified admission pathway.');
+  const addedAt=new Date().toISOString(),addedBy=auth.currentUser.uid;
+  await runTransaction(db,async transaction=>{
+   const ref=doc(db,'students',id),accessRef=doc(db,'studentAccess',id),courseRef=doc(db,'courses',course);
+   const current=await transaction.get(ref),access=await transaction.get(accessRef),catalog=await transaction.get(courseRef);
+   if(!current.exists())throw Error('Student record not found.');
+   if(!catalog.exists()||catalog.data().published!==true)throw Error('Select a published Academy course.');
+   const data=current.data(),existing=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+   if(courseKey(data.course)===courseKey(course)||existing.some(e=>courseKey(e.course)===courseKey(course)))throw Error('This course is already attached to the student. Do not register a duplicate.');
+   const entry={course,batch:storedStudentBatch(course,batch),joiningDate,courseYear:course==='muballigha'?1:0,state:'Pending activation',addedAt,addedBy};
+   const next=[...existing,entry];
+   transaction.update(ref,{additionalEnrollments:next});
+   if(access.exists())transaction.update(accessRef,{additionalEnrollments:next.map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}))});
+  });
+ }
+ async function moveStudentBatch(id,destination){
+  if(!active||!batchOptions.includes(destination))throw Error('Select a valid batch.');
+  await runTransaction(db,async transaction=>{
+   const ref=doc(db,'students',id),accessRef=doc(db,'studentAccess',id);
+   const current=await transaction.get(ref),access=await transaction.get(accessRef);
+   if(!current.exists())throw Error('Student record not found.');
+   const data=current.data(),next=storedStudentBatch(data.course,destination);
+   if(String(data.batch||'')===next)return;
+   transaction.update(ref,{batch:next,batchHistory:arrayUnion({from:displayStudentBatch(data.course,data.batch),to:destination,changedAt:new Date().toISOString(),changedBy:auth.currentUser.uid})});
+   if(access.exists())transaction.update(accessRef,{batch:next});
+  });
+  await syncAllTeacherRosters();
+ }
 for(const label of batchOptions)$('studentBatch').add(new Option(label,label));
 function updateStudentBatchVisibility(){
  const selected=$('studentCourse').value,original=$('studentId').dataset.course||'';
@@ -1442,10 +1487,9 @@ function updateStudentBatchVisibility(){
     'Muballiga · '+(original==='muballigha'&&year===2?'2nd Year':'1st Year')):
   selected==='alima'?(isHistoricEnrollment()?'Existing Aalima · 3rd Year (historical verification required)':
    'Aalima · 3rd Year (private approval only)'):'Not part of the Muballiga pathway';
- const maktab=isMaktabCourse($('studentCourse').value);
- $('studentBatchWrap').classList.toggle('hidden',!maktab);
- $('studentBatch').required=maktab;
- if(!maktab)$('studentBatch').value='';
+ const hasCourse=Boolean(selected);
+ $('studentBatchWrap').classList.toggle('hidden',!hasCourse);
+ $('studentBatch').required=hasCourse;
  updateHistoricIntakeVisibility();
 }
 $('studentCourse').addEventListener('change',updateStudentBatchVisibility);
@@ -1478,7 +1522,7 @@ for(const kind of ['teacher','student']){
   const reviewedRequestId=kind==='student'&&isHistoricEnrollment()?selectedExistingSubmissionId:null;
   for(const field of schemas[plural])data[field.toLowerCase()]=$(kind+field).value.trim();
   if(kind==='student'){
-   data.batch=isMaktabCourse(data.course)?data.batch:'';
+   data.batch=storedStudentBatch(data.course,data.batch);
    if(!data.examid)data.examid=crypto.randomUUID();
    const level=$('studentEducationLevel').value;
    if(level&&!['school','college','not-studying'].includes(level)){
@@ -1649,7 +1693,7 @@ function openExistingSubmission(requestId,data){
  for(const [id,field] of Object.entries(map))$(id).value=String(data[field]||'');
  $('studentCourse').value=String(data.course||'');
  updateStudentBatchVisibility();
- if(isMaktabCourse(data.course))$('studentBatch').value=String(data.batch||'');
+ $('studentBatch').value=displayStudentBatch(data.course,data.batch)==='Unassigned Batch'?'':displayStudentBatch(data.course,data.batch);
  if(data.course==='muballigha')$('existingMuballighaYear').value=String(data.courseYear||'');
  $('existingStudentEnrollmentDate').value=String(data.joiningDate||'');
  $('studentReference').value='ESR-'+requestId.slice(0,12).toUpperCase();
@@ -1682,6 +1726,7 @@ function openStudentEdit(id,data,proposed=null){
  studentEditorMode='edit';
  $('studentId').value=id;
  for(const field of schemas.students)$(('student'+field)).value=String(data[field.toLowerCase()]??'');
+ $('studentBatch').value=displayStudentBatch(data.course,data.batch)==='Unassigned Batch'?'':displayStudentBatch(data.course,data.batch);
  $('studentOfficialId').value=data.studentCode||'';
  $('studentEducationLevel').value=String(data.educationLevel||'');
  updateStudentEducationVisibility();
@@ -1768,9 +1813,9 @@ if(kind==='students'){
  try{const access=await getDocs(collection(db,'studentAccess'));for(const record of access.docs)accessByStudent.set(record.id,record.data())}
  catch(err){console.warn('Student Account badges unavailable:',err.code||err.message)}
 }
-if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=(s.course||'Unassigned')+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
+if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=(s.course||'Unassigned')+' · '+displayStudentBatch(s.course,s.batch);counts[key]=(counts[key]||0)+1}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
 if(!rows.length){list.innerHTML='<p class="empty">No '+(kind==='students'?'students for this course':'records')+' yet.</p>';return}
-const studentGroups=new Map();
+const studentGroups=new Map(),studentBatchGroups=new Map();
 if(kind==='students'){
  const counts=new Map();
  for(const row of rows){
@@ -1784,9 +1829,11 @@ if(kind==='students'){
   const summary=document.createElement('summary');summary.style.cssText='font-weight:850;cursor:pointer';
   summary.textContent='📚 '+directoryCourseName(key)+' · '+count+' approved/enrolled student'+(count===1?'':'s');
   group.append(summary);list.append(group);studentGroups.set(key,group);
+  const batches=new Map();for(const row of rows.filter(r=>String(r.data().course||'unassigned')===key)){const batch=displayStudentBatch(row.data().course,row.data().batch);batches.set(batch,(batches.get(batch)||0)+1)}
+  for(const [batch,total] of [...batches].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))){const section=document.createElement('details');section.className='record';const title=document.createElement('summary');title.textContent='👥 '+batch+' · '+total+' student'+(total===1?'':'s');section.append(title);group.append(section);studentBatchGroups.set(JSON.stringify([key,batch]),section)}
  }
 }
-rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.className='record';el.innerHTML='<strong>'+safe(data.name)+'</strong>'+(kind==='students'?'<br><span class="official-student-id-badge'+(validOfficialStudentId(data.studentCode)?'':' pending')+'">'+(validOfficialStudentId(data.studentCode)?safe(data.studentCode):'ALIA ID not assigned yet')+'</span>':'')+schemas[kind].filter(f=>f!=='Name'&&f!=='ExamId'&&(f!=='Batch'||isMaktabCourse(data.course))).map(f=>'<p><small>'+safe(f)+':</small> '+safe(data[f.toLowerCase()])+'</p>').join('')+'<button class="secondary" type="button">Edit</button><button type="button">Delete</button>'+(kind==='students'?'<button type="button" data-fees="1">💳 Fees / Receipt</button>':'');if(kind==='students'){
+rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.className='record';el.innerHTML='<strong>'+safe(data.name)+'</strong>'+(kind==='students'?'<br><span class="official-student-id-badge'+(validOfficialStudentId(data.studentCode)?'':' pending')+'">'+(validOfficialStudentId(data.studentCode)?safe(data.studentCode):'ALIA ID not assigned yet')+'</span>':'')+schemas[kind].filter(f=>f!=='Name'&&f!=='ExamId'&&f!=='Batch').map(f=>'<p><small>'+safe(f)+':</small> '+safe(data[f.toLowerCase()])+'</p>').join('')+'<button class="secondary" type="button">Edit</button><button type="button">Delete</button>'+(kind==='students'?'<button type="button" data-fees="1">💳 Fees / Receipt</button>':'');if(kind==='students'){
  if(data.educationLevel){
   const edu=document.createElement('p'),label=document.createElement('small');
   label.textContent='School / College Studies: ';
@@ -1823,6 +1870,30 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
  };
  if(kind==='students'){
   el.querySelector('[data-fees]').onclick=()=>openFees(d);
+  const moveBox=document.createElement('div');moveBox.className='record';
+  const moveTitle=document.createElement('strong');moveTitle.textContent='Current batch: '+displayStudentBatch(data.course,data.batch);
+  const movePicker=makeBatchPicker(data.course,displayStudentBatch(data.course,data.batch));
+  const move=document.createElement('button');move.type='button';move.className='secondary';move.textContent='⇄ Move to selected batch';
+  const moveNote=document.createElement('p');moveNote.className='status';moveNote.setAttribute('role','status');
+  move.onclick=async()=>{const target=movePicker.value;if(!target||target===displayStudentBatch(data.course,data.batch))return;
+   if(!confirm('Move this student to '+target+'? The same student ID, fees, and historical attendance remain.'))return;
+   move.disabled=true;try{await moveStudentBatch(d.id,target);await renderRecords('students')}catch(error){moveNote.textContent='Check saved batch and refresh rosters if needed: '+error.message;move.disabled=false}};
+  moveBox.append(moveTitle,movePicker,move,moveNote);el.append(moveBox);
+  const enrolBox=document.createElement('section');enrolBox.className='record';
+  const enrolTitle=document.createElement('h4');enrolTitle.textContent='Enrolled courses';enrolBox.append(enrolTitle);
+  const primary=document.createElement('p');primary.textContent=directoryCourseName(data.course)+' · '+displayStudentBatch(data.course,data.batch)+' · Primary course';enrolBox.append(primary);
+  const additional=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+  for(const entry of additional){const p=document.createElement('p');p.textContent=directoryCourseName(entry.course)+' · '+displayStudentBatch(entry.course,entry.batch)+' · '+entry.state;enrolBox.append(p)}
+  const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
+  const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
+  for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id))||details.published!==true)continue;coursePicker.add(new Option(details.name||id,id))}
+  const extraBatch=makeBatchPicker('',''),joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
+  for(const [field,caption] of [[coursePicker,'Additional course'],[extraBatch,'Batch'],[joining,'Joining date']]){const label=document.createElement('label');label.textContent=caption;label.append(field);extra.append(label)}
+  const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
+  const add=document.createElement('button');add.type='button';add.textContent='Save additional course (pending activation)';
+  const note=document.createElement('p');note.className='status';note.setAttribute('role','status');
+  add.onclick=async()=>{if(!coursePicker.value||!extraBatch.value||!joining.value){note.textContent='Choose course, batch and joining date.';return}if(!confirm('Attach this additional course to the same student record?'))return;add.disabled=true;try{await addAnotherCourse(d.id,coursePicker.value,extraBatch.value,joining.value);await renderRecords('students')}catch(error){note.textContent=error.message;add.disabled=false}};
+  extra.append(warning,add,note);enrolBox.append(extra);el.append(enrolBox);
   const updateInvite=document.createElement('button');updateInvite.type='button';updateInvite.className='secondary';
   updateInvite.textContent='🔗 Private Student Update Link';
   updateInvite.onclick=()=>studentProfileRequests.openInvite({id:d.id,...data});
@@ -1910,7 +1981,7 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const summary=document.createElement('summary');summary.style.cssText='font-weight:750;cursor:pointer';
   summary.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
   studentFolder.append(summary,el);
-  studentGroups.get(String(data.course||'unassigned')).append(studentFolder);
+  studentBatchGroups.get(JSON.stringify([String(data.course||'unassigned'),displayStudentBatch(data.course,data.batch)])).append(studentFolder);
  }else list.append(el)})}catch(err){list.textContent='Unable to load records: '+err.message}}
 
 $('studentAttendanceDate').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});$('loadStudentAttendance').onclick=async()=>{const day=$('studentAttendanceDate').value,root=$('studentAttendanceReport');root.textContent='Loading attendance…';try{const teachers=await getDocs(collection(db,'teachers'));root.replaceChildren();for(const t of teachers.docs){const snap=await getDoc(doc(db,'teacherAttendance',t.id,'days',day));if(!snap.exists())continue;for(const [subject,record] of Object.entries(snap.data().subjects||{})){const box=document.createElement('div');box.className='record';appendInfo(box,'Teacher',t.data().name);appendInfo(box,'Subject',record.subject||subject.split('__').pop());appendInfo(box,'Class',record.course||'—');if(record.classType==='makeup')appendInfo(box,'Class Type','Approved Makeup · Original: '+record.originalDate);if(record.course==='maktab')appendInfo(box,'Batch',record.batch||'—');for(const s of Object.values(record.students||{}))appendInfo(box,s.name||'Student',s.status||'Not marked');const reset=document.createElement('button');reset.type='button';reset.textContent='↺ Reset this subject attendance';reset.onclick=async()=>{if(!confirm('Reset '+subject+' for '+(t.data().name||'teacher')+' on '+day+'?\nThe old attendance will be archived in this date record. The teacher can submit again.'))return;reset.disabled=true;try{await updateDoc(doc(db,'teacherAttendance',t.id,'days',day),{['subjects.'+subject]:deleteField(),resetHistory:arrayUnion({subject,record,resetAt:new Date().toISOString(),resetBy:auth.currentUser.email})});alert('Attendance reset. Teacher can refresh and submit again.');$('loadStudentAttendance').click()}catch(e){alert('Reset failed: '+e.message);reset.disabled=false}};box.append(reset);root.append(box)}}if(!root.children.length)root.textContent='No subject-wise student attendance found for this date.'}catch(e){root.textContent='Could not load attendance: '+e.message}};
@@ -2742,17 +2813,28 @@ async function renderApplications(){
     ['course','guardianName','dob','age','phone','email','address','message','submittedAt'].map(k=>{const value=k==='submittedAt'?applicationDateLabel(a[k]):a[k];return value?'<p><small>'+safe(k)+':</small> '+safe(value)+'</p>':''}).join('')+
     '<div class="actions"><button type="button" data-action="approve">✓ Approve & Enrol</button> <button type="button" class="secondary" data-action="reject">✕ Reject</button></div><p class="status" aria-live="polite"></p>';
    const note=el.querySelector('.status');
+   const picker=makeBatchPicker(a.course,'');
+   if(!['Approved','Rejected'].includes(a.status)){const label=document.createElement('label');label.textContent='Select batch for new admission';label.append(picker);el.insertBefore(label,el.querySelector('.actions'))}
    for(const action of ['approve','reject']){
     const button=el.querySelector('[data-action="'+action+'"]');
-    button.disabled=a.status===(action==='approve'?'Approved':'Rejected');
+    button.disabled=['Approved','Rejected'].includes(a.status);
     button.onclick=async()=>{
-     if(!confirm((action==='approve'?'Approve and enrol ':'Reject application for ')+(a.studentName||'this student')+'?'))return;
+     if(action==='approve'&&!batchOptions.includes(picker.value)){note.textContent='Choose the admission batch first.';return;}
+     if(!confirm((action==='approve'?'Approve and enrol ':'Reject application for ')+(a.studentName||'this student')+(action==='approve'?' in '+picker.value:'')+'?'))return;
      el.querySelectorAll('button').forEach(b=>b.disabled=true);note.textContent='Saving…';
      try{
-      if(action==='approve'){
-       await setDoc(doc(db,'students',d.id),{name:a.studentName||'',course:a.course||'',guardian:a.guardianName||'',phone:a.phone||'',email:a.email||'',age:a.age||'',address:a.address||'',state:'Enrolled',reference:a.reference||d.id,approvedAt:new Date().toISOString()});
-      }
-      await setDoc(doc(db,'applications',d.id),{status:action==='approve'?'Approved':'Rejected',reviewedAt:new Date().toISOString()},{merge:true});
+      await runTransaction(db,async transaction=>{
+       const appRef=doc(db,'applications',d.id),studentRef=doc(db,'students',d.id);
+       const fresh=await transaction.get(appRef),existing=await transaction.get(studentRef);
+       if(!fresh.exists()||['Approved','Rejected'].includes(fresh.data().status))throw Error('Application already reviewed. Refresh the list.');
+       if(action==='approve'){
+        if(existing.exists())throw Error('A student record already exists. Review it in Students instead of overwriting it.');
+        const applicant=fresh.data(),batch=storedStudentBatch(applicant.course,picker.value);
+        transaction.set(studentRef,{name:applicant.studentName||'',course:applicant.course||'',guardian:applicant.guardianName||'',dob:applicant.dob||'',phone:applicant.phone||'',email:applicant.email||'',age:applicant.age||'',address:applicant.address||'',batch,state:'Enrolled',reference:applicant.reference||d.id,approvedAt:new Date().toISOString()});
+        transaction.update(appRef,{status:'Approved',batch,reviewedAt:new Date().toISOString()});
+       }else transaction.update(appRef,{status:'Rejected',reviewedAt:new Date().toISOString()});
+      });
+      if(action==='approve')await syncAllTeacherRosters();
       $('applicationStatus').textContent=action==='approve'?'✓ Application approved and student enrolled.':'✓ Application rejected.';
       await renderApplications();
      }catch(e){note.textContent='Action failed: '+e.message;el.querySelectorAll('button').forEach(b=>b.disabled=false)}
@@ -3069,7 +3151,7 @@ function getTeacherSubjects(){return [...document.querySelectorAll('#teacherSubj
 function readTeacherAssignmentRows(){
  return [...document.querySelectorAll('#teacherSubjectRows .teacher-subject-row')].map(row=>{
   const course=row.querySelector('.subject-class').value;
-  return {course,subject:row.querySelector('.subject-choice').value.trim(),batch:isMaktabCourse(course)?row.querySelector('.subject-batch').value.trim():'',timing:row.querySelector('.subject-timing').value.trim(),kitab:row.querySelector('.subject-kitab').value.trim()};
+  return {course,subject:row.querySelector('.subject-choice').value.trim(),batch:row.querySelector('.subject-batch').value.trim(),timing:row.querySelector('.subject-timing').value.trim(),kitab:row.querySelector('.subject-kitab').value.trim()};
  });
 }
 let subjectCatalog={};const classNames={muallama:'Muallama',muballigha:'Muballigha',alima:'Alima','boys-hifz':'Boys Hifz Class',maktab:'Maktab Students'};
@@ -3090,8 +3172,8 @@ $('closeTeacherCatalog').onclick=closeTeacherCatalog;
 $('catalogClass').onchange=showCatalogClass;
 $('saveClassSubjects').onclick=async()=>{const course=$('catalogClass').value,subjects=[...new Set($('catalogSubjects').value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean))];$('catalogStatus').textContent='Saving…';try{await setDoc(doc(db,'classSubjects',course),{subjects});subjectCatalog[course]=subjects;$('catalogResult').textContent='✓ Class subjects saved for '+$('catalogClass').selectedOptions[0].textContent;document.querySelectorAll('.teacher-subject-row').forEach(updateSubjectChoices);closeTeacherCatalog()}catch(e){$('catalogStatus').textContent='Save failed: '+e.message}};
 function updateSubjectChoices(row){const course=row.querySelector('.subject-class').value,subject=row.querySelector('.subject-choice'),previous=subject.value;subject.replaceChildren();subject.add(new Option('Select subject',''));for(const name of subjectCatalog[course]||[])subject.add(new Option(name,name));if(previous&&!subjectCatalog[course]?.includes(previous))subject.add(new Option(previous+' (previous assignment)',previous));subject.value=previous}
-function addTeacherSubjectRow(value='',assignedClass='',assignedBatch='',assignedTiming='',assignedKitab=''){const root=$('teacherSubjectRows'),row=document.createElement('div');row.className='teacher-subject-row';const course=document.createElement('select');course.className='subject-class';course.setAttribute('aria-label','Assigned class');course.add(new Option('Select class',''));for(const option of $('studentCourse').options)if(option.value)course.add(new Option(option.textContent,option.value));course.value=assignedClass;const subject=document.createElement('select');subject.className='subject-choice';subject.setAttribute('aria-label','Subject');subject.add(new Option('Select subject',''));if(value)subject.add(new Option(value,value));subject.value=value;course.onchange=()=>{subject.value='';updateSubjectChoices(row);updateAssignmentBatch(row)};const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove';remove.onclick=()=>row.remove();const batch=document.createElement('select');batch.className='subject-batch';batch.setAttribute('aria-label','Assigned batch');batch.add(new Option('Choose Maktab batch',''));for(const label of batchOptions)batch.add(new Option(label,label));batch.value=assignedBatch.trim();if(![...batch.options].some(o=>o.value===batch.value))batch.value='';const timing=document.createElement('input');timing.className='subject-timing';timing.placeholder='Timing (e.g. 8:00 PM – 9:00 PM)';timing.value=assignedTiming;const kitab=document.createElement('input');kitab.className='subject-kitab';kitab.maxLength=140;kitab.placeholder='Kitab / Book taught (optional)';kitab.value=assignedKitab;for(const [el,label] of [[course,'Class'],[subject,'Subject'],[kitab,'Kitab / Book'],[batch,'Batch'],[timing,'Timing']]){const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='display:flex;flex-direction:column;gap:5px;min-width:135px;flex:1';wrap.append(el);row.append(wrap)}row.append(remove);row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:end';root.append(row);updateSubjectChoices(row);updateAssignmentBatch(row)}
-function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=isMaktabCourse(row.querySelector('.subject-class').value);wrap.classList.toggle('hidden',!maktab);batch.required=maktab;if(!maktab)batch.value=''}
+function addTeacherSubjectRow(value='',assignedClass='',assignedBatch='',assignedTiming='',assignedKitab=''){const root=$('teacherSubjectRows'),row=document.createElement('div');row.className='teacher-subject-row';const course=document.createElement('select');course.className='subject-class';course.setAttribute('aria-label','Assigned class');course.add(new Option('Select class',''));for(const option of $('studentCourse').options)if(option.value)course.add(new Option(option.textContent,option.value));course.value=assignedClass;const subject=document.createElement('select');subject.className='subject-choice';subject.setAttribute('aria-label','Subject');subject.add(new Option('Select subject',''));if(value)subject.add(new Option(value,value));subject.value=value;course.onchange=()=>{subject.value='';updateSubjectChoices(row);updateAssignmentBatch(row)};const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove';remove.onclick=()=>row.remove();const batch=document.createElement('select');batch.className='subject-batch';batch.setAttribute('aria-label','Assigned batch');batch.add(new Option('Existing / Batch 1',''));for(const label of batchOptions)batch.add(new Option(label,label));batch.value=assignedBatch.trim();if(![...batch.options].some(o=>o.value===batch.value))batch.value='';const timing=document.createElement('input');timing.className='subject-timing';timing.placeholder='Timing (e.g. 8:00 PM – 9:00 PM)';timing.value=assignedTiming;const kitab=document.createElement('input');kitab.className='subject-kitab';kitab.maxLength=140;kitab.placeholder='Kitab / Book taught (optional)';kitab.value=assignedKitab;for(const [el,label] of [[course,'Class'],[subject,'Subject'],[kitab,'Kitab / Book'],[batch,'Batch'],[timing,'Timing']]){const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='display:flex;flex-direction:column;gap:5px;min-width:135px;flex:1';wrap.append(el);row.append(wrap)}row.append(remove);row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:end';root.append(row);updateSubjectChoices(row);updateAssignmentBatch(row)}
+function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=isMaktabCourse(row.querySelector('.subject-class').value);wrap.classList.toggle('hidden',!row.querySelector('.subject-class').value);batch.required=maktab}
 function setTeacherSubjects(value,assignments=[]){
  $('teacherSubjectRows').replaceChildren();
  if(Array.isArray(assignments)&&assignments.length){
@@ -3183,7 +3265,7 @@ $('syncStudentTeachingNow').onclick=async()=>{
  finally{button.disabled=false}
 };
 async function syncAllTeacherRosters(){const teachers=await getDocs(collection(db,'teachers'));await Promise.all(teachers.docs.map(t=>syncTeacherRoster(t.id,t.data())));await syncStudentTeachingDirectory(db)}
-async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:isMaktabCourse(a.course)?a.batch||'':'',timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>a.course&&courseKey(d.data().course)===a.course&&(!isMaktabCourse(a.course)||(a.batch&&d.data().batch===a.batch))&&d.data().state!=='Inactive').map(d=>({id:d.id,name:d.data().name||'Student'}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
+async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:a.batch||'',timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>a.course&&courseKey(d.data().course)===a.course&&(isMaktabCourse(a.course)?Boolean(a.batch)&&d.data().batch===a.batch:displayStudentBatch(a.course,d.data().batch)===displayStudentBatch(a.course,a.batch))&&d.data().state!=='Inactive').map(d=>({id:d.id,name:d.data().name||'Student'}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
 $('teacherForm').onsubmit=async e=>{
  e.preventDefault();
  if(!active||!editingTeacherOriginal)return;
