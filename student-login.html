@@ -410,6 +410,16 @@ async function loadPrivateDashboard(user,token){
    const details=document.createElement('p');details.textContent='Official Student ID: '+(access.studentCode||'Not assigned yet')+'  ·  Class: '+className+stage+(access.batch?' · Batch: '+access.batch:'')+' · Status: '+(access.state||'Active');
    const label=document.createElement('span');label.className='tag';label.textContent='✓ Verified Student Account';
    card.append(photoAvatar(access.photoData,'Student profile photograph'),title,details,label);
+   const additional=Array.isArray(access.additionalEnrollments)?access.additionalEnrollments:[];
+   if(additional.length){
+    const heading=document.createElement('h4');heading.textContent='Additional Course Enrollments';card.append(heading);
+    for(const entry of additional){
+     let name=String(entry.course||'').replace(/-/g,' ');
+     try{const courseDoc=await getDoc(doc(db,'courses',entry.course));if(courseDoc.exists()&&courseDoc.data().published===true)name=courseDoc.data().name||name}catch{}
+     if(token!==loadingToken)return;
+     const p=document.createElement('p');p.textContent=[name,entry.batch,entry.state||'Pending activation'].filter(Boolean).join(' · ');card.append(p);
+    }
+   }
    const meetingSlots=renderStudentTeachingAssignments(access,card);
    renderPrivateFeeLedger(access,card);
    const heading=document.createElement('h4');heading.textContent='🏅 Published Examination Results';heading.style.marginTop='23px';heading.style.fontSize='18px';card.append(heading);
