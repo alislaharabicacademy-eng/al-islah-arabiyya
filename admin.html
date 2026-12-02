@@ -1441,6 +1441,26 @@ const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
   select.value=current||'';
   return select;
  }
+ async function addAnotherCourse(id,course,batch,joiningDate){
+  if(!active||!auth.currentUser)throw Error('Admin sign-in required.');
+  if(!courseRegistry.has(course)||!batchOptions.includes(batch))throw Error('Select a valid course and batch.');
+  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(joiningDate)||joiningDate>today||Number.isNaN(Date.parse(joiningDate))||new Date(joiningDate).toISOString().slice(0,10)!==joiningDate)throw Error('Select a valid joining date.');
+  if(course==='alima')throw Error('Aalima requires its existing separate verified admission pathway.');
+  const addedAt=new Date().toISOString(),addedBy=auth.currentUser.uid;
+  await runTransaction(db,async transaction=>{
+   const ref=doc(db,'students',id),accessRef=doc(db,'studentAccess',id),courseRef=doc(db,'courses',course);
+   const current=await transaction.get(ref),access=await transaction.get(accessRef),catalog=await transaction.get(courseRef);
+   if(!current.exists())throw Error('Student record not found.');
+   if(!catalog.exists()||catalog.data().published!==true)throw Error('Select a published Academy course.');
+   const data=current.data(),existing=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+   if(courseKey(data.course)===courseKey(course)||existing.some(e=>courseKey(e.course)===courseKey(course)))throw Error('This course is already attached to the student. Do not register a duplicate.');
+   const entry={course,batch:storedStudentBatch(course,batch),joiningDate,courseYear:course==='muballigha'?1:0,state:'Pending activation',addedAt,addedBy};
+   const next=[...existing,entry];
+   transaction.update(ref,{additionalEnrollments:next});
+   if(access.exists())transaction.update(accessRef,{additionalEnrollments:next.map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}))});
+  });
+ }
  async function moveStudentBatch(id,destination){
   if(!active||!batchOptions.includes(destination))throw Error('Select a valid batch.');
   await runTransaction(db,async transaction=>{
@@ -1859,6 +1879,21 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
    if(!confirm('Move this student to '+target+'? The same student ID, fees, and historical attendance remain.'))return;
    move.disabled=true;try{await moveStudentBatch(d.id,target);await renderRecords('students')}catch(error){moveNote.textContent='Check saved batch and refresh rosters if needed: '+error.message;move.disabled=false}};
   moveBox.append(moveTitle,movePicker,move,moveNote);el.append(moveBox);
+  const enrolBox=document.createElement('section');enrolBox.className='record';
+  const enrolTitle=document.createElement('h4');enrolTitle.textContent='Enrolled courses';enrolBox.append(enrolTitle);
+  const primary=document.createElement('p');primary.textContent=directoryCourseName(data.course)+' · '+displayStudentBatch(data.course,data.batch)+' · Primary course';enrolBox.append(primary);
+  const additional=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+  for(const entry of additional){const p=document.createElement('p');p.textContent=directoryCourseName(entry.course)+' · '+displayStudentBatch(entry.course,entry.batch)+' · '+entry.state;enrolBox.append(p)}
+  const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
+  const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
+  for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id))||details.published!==true)continue;coursePicker.add(new Option(details.name||id,id))}
+  const extraBatch=makeBatchPicker('',''),joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
+  for(const [field,caption] of [[coursePicker,'Additional course'],[extraBatch,'Batch'],[joining,'Joining date']]){const label=document.createElement('label');label.textContent=caption;label.append(field);extra.append(label)}
+  const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
+  const add=document.createElement('button');add.type='button';add.textContent='Save additional course (pending activation)';
+  const note=document.createElement('p');note.className='status';note.setAttribute('role','status');
+  add.onclick=async()=>{if(!coursePicker.value||!extraBatch.value||!joining.value){note.textContent='Choose course, batch and joining date.';return}if(!confirm('Attach this additional course to the same student record?'))return;add.disabled=true;try{await addAnotherCourse(d.id,coursePicker.value,extraBatch.value,joining.value);await renderRecords('students')}catch(error){note.textContent=error.message;add.disabled=false}};
+  extra.append(warning,add,note);enrolBox.append(extra);el.append(enrolBox);
   const updateInvite=document.createElement('button');updateInvite.type='button';updateInvite.className='secondary';
   updateInvite.textContent='🔗 Private Student Update Link';
   updateInvite.onclick=()=>studentProfileRequests.openInvite({id:d.id,...data});
