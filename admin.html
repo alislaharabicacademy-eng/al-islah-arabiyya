@@ -1857,9 +1857,11 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   el.querySelector('[data-fees]').onclick=()=>openFees(d);
   const enrolBox=document.createElement('section');enrolBox.className='record';
   const enrolTitle=document.createElement('h4');enrolTitle.textContent='Enrolled courses';enrolBox.append(enrolTitle);
+  const savedCourses=document.createElement('div');
   const primary=document.createElement('p');primary.textContent=directoryCourseName(data.course)+' · '+displayStudentBatch(data.course,data.batch)+' · Primary course';enrolBox.append(primary);
   const additional=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
-  for(const entry of additional){const p=document.createElement('p');p.textContent=directoryCourseName(entry.course)+' · '+displayStudentBatch(entry.course,entry.batch)+' · '+entry.state;enrolBox.append(p)}
+  const showAdditional=entries=>{savedCourses.replaceChildren();for(const entry of entries){const p=document.createElement('p');p.textContent=directoryCourseName(entry.course)+' · '+displayStudentBatch(entry.course,entry.batch)+' · '+entry.state;savedCourses.append(p)}};
+  showAdditional(additional);enrolBox.append(savedCourses);
   const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
   const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
   for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id))||details.published!==true)continue;coursePicker.add(new Option(details.name||id,id))}
@@ -1868,7 +1870,27 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
   const add=document.createElement('button');add.type='button';add.textContent='Save additional course (pending activation)';
   const note=document.createElement('p');note.className='status';note.setAttribute('role','status');
-  add.onclick=async()=>{if(!coursePicker.value||!extraBatch.value||!joining.value){note.textContent='Choose course, batch and joining date.';return}if(!confirm('Attach this additional course to the same student record?'))return;add.disabled=true;try{await addAnotherCourse(d.id,coursePicker.value,extraBatch.value,joining.value);await renderRecords('students')}catch(error){note.textContent=error.message;add.disabled=false}};
+  add.onclick=async()=>{
+   const course=coursePicker.value,batch=extraBatch.value,date=joining.value;
+   if(!course||!batch||!date){note.textContent='Choose course, batch and joining date.';return}
+   if(!confirm('Attach this additional course to the same student record?'))return;
+   add.disabled=true;note.textContent='Saving additional course…';
+   let committed=false;
+   try{
+    await addAnotherCourse(d.id,course,batch,date);committed=true;
+    const saved=await getDoc(doc(db,'students',d.id));
+    if(!saved.exists())throw Error('Student record is unavailable.');
+    const entries=Array.isArray(saved.data().additionalEnrollments)?saved.data().additionalEnrollments:[];
+    const entry=entries.find(e=>courseKey(e.course)===courseKey(course));
+    if(!entry)throw Error('Could not verify the saved course.');
+    showAdditional(entries);
+    for(const option of [...coursePicker.options])if(option.value&&entries.some(e=>courseKey(e.course)===courseKey(option.value)))option.remove();
+    coursePicker.value='';extraBatch.value='';
+    note.textContent='✓ '+directoryCourseName(course)+' saved on this Student ID — '+entry.state+'. Primary course unchanged. Not yet included in active class lists.';
+   }catch(error){
+    note.textContent=(committed?'Save completed, but verification failed. Refresh Student Details before retrying: ':'Could not save: ')+error.message;
+   }finally{add.disabled=false}
+  };
   extra.append(warning,add,note);enrolBox.append(extra);el.append(enrolBox);
   const updateInvite=document.createElement('button');updateInvite.type='button';updateInvite.className='secondary';
   updateInvite.textContent='🔗 Private Student Update Link';
