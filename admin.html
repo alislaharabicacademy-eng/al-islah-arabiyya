@@ -910,7 +910,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 </details><section class="section" id="studentFeesPanel"><h3>💳 Student Monthly Fee Ledger · 12 Months</h3><p class="section-note">Select a student using “Fees / Receipt” in the list. Monthly fee is taken from Course Details. Mark paid only after receiving payment.</p><div class="fields"><label>Selected Student<input id="feeStudentName" readonly placeholder="Select a student below"></label><label>Fee Year<select id="feeYear"></select></label></div><div id="feeSummary" class="stats" style="margin:15px 0"></div><div id="feeMonths"></div><p id="feeStatus" class="status" role="status"></p><div class="actions"><button type="button" class="secondary" id="syncStudentFeeAccounts">🔄 Sync Fee History to Student Logins</button></div><p id="feeSyncStatus" class="section-note" aria-live="polite">Existing fee records can be published privately to approved student/guardian accounts using this button. Never share fee details publicly.</p></section></div><div id="tab-applications" class="tabpage hidden"><h3>New Student Applications</h3><div class="filterbar"><label for="applicationFilter">📩 Filter Applications by Course</label><select id="applicationFilter"><option value="all">All Courses</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option></select><span id="applicationFilterCount" class="badge">Loading…</span></div><p class="section-note">Applications submitted from the admission form will appear here after Firestore submission is configured.</p><button id="refreshApplications">↻ Refresh Applications</button><p id="applicationStatus" role="status"></p><div class="stats"><span class="stat" id="applicationCount">Applications: —</span></div><div id="applicationList"></div></div></div></main><footer>© Madrasa Al Islahul Arabiya · Secure Course Management</footer><script src="./course-eligibility.js"></script><script src="./course-curriculum.js"></script><script type="module">
 import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendEmailVerification,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,runTransaction,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{mountLearningAdmin}from'./academy-learning.js?v=100-live-course';
 import{initAcademyNotices}from'./academy-notices-admin.js';
 import{initExamAdmin}from'./exam-admin.js';
@@ -1429,6 +1429,38 @@ function updateHistoricIntakeVisibility(){
 }
 const isMaktabCourse=course=>['maktab','childrens-quran-maktab'].includes(courseKey(course));
 const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
+ // Keep legacy non-Maktab records untouched: blank batch is the existing Batch 1.
+ const displayStudentBatch=(course,batch)=>String(batch||'').trim()||(isMaktabCourse(course)?'Unassigned Batch':'Batch 1');
+ const storedStudentBatch=(course,batch)=>!isMaktabCourse(course)&&batch==='Batch 1'?'':batch;
+ function makeBatchPicker(course,current){
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','Select course batch');
+  select.add(new Option('Choose batch',''));
+  for(const batch of batchOptions)select.add(new Option(batch,batch));
+  if(current&&!batchOptions.includes(current)&&current!=='Unassigned Batch')select.add(new Option(current,current));
+  select.value=current||'';
+  return select;
+ }
+ async function addAnotherCourse(id,course,batch,joiningDate){
+  if(!active||!auth.currentUser)throw Error('Admin sign-in required.');
+  if(!courseRegistry.has(course)||!batchOptions.includes(batch))throw Error('Select a valid course and batch.');
+  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(joiningDate)||joiningDate>today||Number.isNaN(Date.parse(joiningDate))||new Date(joiningDate).toISOString().slice(0,10)!==joiningDate)throw Error('Select a valid joining date.');
+  if(course==='alima')throw Error('Aalima requires its existing separate verified admission pathway.');
+  const addedAt=new Date().toISOString(),addedBy=auth.currentUser.uid;
+  await runTransaction(db,async transaction=>{
+   const ref=doc(db,'students',id),accessRef=doc(db,'studentAccess',id),courseRef=doc(db,'courses',course);
+   const current=await transaction.get(ref),access=await transaction.get(accessRef),catalog=await transaction.get(courseRef);
+   if(!current.exists())throw Error('Student record not found.');
+   if(!catalog.exists()||catalog.data().published!==true)throw Error('Select a published Academy course.');
+   const data=current.data(),existing=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+   if(courseKey(data.course)===courseKey(course)||existing.some(e=>courseKey(e.course)===courseKey(course)))throw Error('This course is already attached to the student. Do not register a duplicate.');
+   const entry={course,batch:storedStudentBatch(course,batch),joiningDate,courseYear:course==='muballigha'?1:0,state:'Pending activation',addedAt,addedBy};
+   const next=[...existing,entry];
+   transaction.update(ref,{additionalEnrollments:next});
+   if(access.exists())transaction.update(accessRef,{additionalEnrollments:next.map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}))});
+  });
+ }
 for(const label of batchOptions)$('studentBatch').add(new Option(label,label));
 function updateStudentBatchVisibility(){
  const selected=$('studentCourse').value,original=$('studentId').dataset.course||'';
@@ -1823,6 +1855,21 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
  };
  if(kind==='students'){
   el.querySelector('[data-fees]').onclick=()=>openFees(d);
+  const enrolBox=document.createElement('section');enrolBox.className='record';
+  const enrolTitle=document.createElement('h4');enrolTitle.textContent='Enrolled courses';enrolBox.append(enrolTitle);
+  const primary=document.createElement('p');primary.textContent=directoryCourseName(data.course)+' · '+displayStudentBatch(data.course,data.batch)+' · Primary course';enrolBox.append(primary);
+  const additional=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+  for(const entry of additional){const p=document.createElement('p');p.textContent=directoryCourseName(entry.course)+' · '+displayStudentBatch(entry.course,entry.batch)+' · '+entry.state;enrolBox.append(p)}
+  const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
+  const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
+  for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id))||details.published!==true)continue;coursePicker.add(new Option(details.name||id,id))}
+  const extraBatch=makeBatchPicker('',''),joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
+  for(const [field,caption] of [[coursePicker,'Additional course'],[extraBatch,'Batch'],[joining,'Joining date']]){const label=document.createElement('label');label.textContent=caption;label.append(field);extra.append(label)}
+  const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
+  const add=document.createElement('button');add.type='button';add.textContent='Save additional course (pending activation)';
+  const note=document.createElement('p');note.className='status';note.setAttribute('role','status');
+  add.onclick=async()=>{if(!coursePicker.value||!extraBatch.value||!joining.value){note.textContent='Choose course, batch and joining date.';return}if(!confirm('Attach this additional course to the same student record?'))return;add.disabled=true;try{await addAnotherCourse(d.id,coursePicker.value,extraBatch.value,joining.value);await renderRecords('students')}catch(error){note.textContent=error.message;add.disabled=false}};
+  extra.append(warning,add,note);enrolBox.append(extra);el.append(enrolBox);
   const updateInvite=document.createElement('button');updateInvite.type='button';updateInvite.className='secondary';
   updateInvite.textContent='🔗 Private Student Update Link';
   updateInvite.onclick=()=>studentProfileRequests.openInvite({id:d.id,...data});
