@@ -1,4 +1,2 @@
-# Madrasa Al Islahul Arabiya public site
 User-agent: *
-Allow: /
-Sitemap: https://alislaharabicacademy.pages.dev/sitemap.xml
+Disallow: /
