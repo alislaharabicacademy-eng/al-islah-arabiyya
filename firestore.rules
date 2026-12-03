@@ -726,12 +726,27 @@ service cloud.firestore {
       );
     }
 
+    function isTemporaryAttendanceAdmin(day) {
+      return isMasterAdmin()
+        && request.auth.token.email == 'alislaharabicacademy@gmail.com'
+        && day == '2026-12-03'
+        && request.time < timestamp.date(2026, 12, 3) + duration.time(18, 30, 0, 0);
+    }
+
+    function validTemporaryAttendanceAdminCreate(teacherId, day, record) {
+      return isTemporaryAttendanceAdmin(day)
+        && request.resource.data.email == get(/databases/$(database)/documents/teacherAccess/$(teacherId)).data.email
+        && record.recordedByAdmin.keys().hasOnly(['uid', 'email'])
+        && record.recordedByAdmin.uid == request.auth.uid
+        && record.recordedByAdmin.email == request.auth.token.email
+        && !record.keys().hasAny(['classType', 'rescheduleRequestId']);
+    }
+
     match /teacherAttendance/{teacherId}/days/{day} {
       allow get: if isAdmin() || signedInTeacher(teacherId);
       allow list: if isAdmin();
 
-      allow create: if signedInTeacher(teacherId)
-        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      allow create: if day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.keys().hasOnly([
           'date', 'teacherId', 'email', 'markedAt', 'subjects'
         ])
@@ -740,10 +755,12 @@ service cloud.firestore {
         ])
         && request.resource.data.date == day
         && request.resource.data.teacherId == teacherId
-        && request.resource.data.email == request.auth.token.email
         && request.resource.data.markedAt == request.time
         && request.resource.data.subjects is map
         && request.resource.data.subjects.size() == 1
+        && ((signedInTeacher(teacherId) && request.resource.data.email == request.auth.token.email)
+          || validTemporaryAttendanceAdminCreate(teacherId, day,
+            request.resource.data.subjects[request.resource.data.subjects.keys()[0]]))
         && validSubmittedClass(teacherId, day,
           request.resource.data.subjects.keys()[0],
           request.resource.data.subjects[request.resource.data.subjects.keys()[0]]);
