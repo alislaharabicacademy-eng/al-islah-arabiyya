@@ -346,6 +346,20 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
   backdrop-filter: none;
  }
 }
+</style><style id="student-record-rows">
+.student-record-details{margin:14px 0}
+.student-record-details>div{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:8px 14px;padding:10px 0;border-bottom:1px solid #dce6de}
+.student-record-details dt{font-weight:700;color:#496557;font-size:.875rem}
+.student-record-details dd{margin:0;color:#173b2b;overflow-wrap:anywhere}
+.student-address-lines{display:grid;gap:8px}
+.student-address-lines>div{padding-bottom:7px;border-bottom:1px solid #e5ede6}
+.student-address-lines>div:last-child{padding-bottom:0;border:0}
+.student-address-lines small{display:block;color:#496557}
+.student-record-card .student-exam-access{padding:10px 12px;background:#edf5ef;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:640px){
+ .student-record-details>div{grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 0}
+ .student-record-card{padding:12px}
+}
 </style></head><body><button class="menu-toggle" id="menuToggle" type="button" aria-label="Open admin menu" aria-expanded="false">☰</button><div class="menu-shade hidden" id="menuShade"></div><aside class="side-menu" id="sideMenu" aria-label="Admin navigation">
 <div class="academy-menu-brand"><span class="academy-menu-kicker">AL ISLAHUL ARABIYA</span><h2>Academy Menu</h2><p>Management Control Center</p></div>
 <div class="academy-menu-groups">
@@ -2026,7 +2040,27 @@ function studentBatchGroup(enrollment){
  const batch=usesCourseBatches(enrollment.course)?String(enrollment.batch||'').trim():'';
  return group?.get(batch)||group?.get('');
 }
-rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.className='record';el.innerHTML='<strong>'+safe(data.name)+'</strong>'+(kind==='students'?'<br><span class="official-student-id-badge'+(validOfficialStudentId(data.studentCode)?'':' pending')+'">'+(validOfficialStudentId(data.studentCode)?safe(data.studentCode):'ALIA ID not assigned yet')+'</span>':'')+schemas[kind].filter(f=>f!=='Name'&&f!=='ExamId'&&(f!=='Batch'||usesCourseBatches(data.course))).map(f=>'<p><small>'+safe(f)+':</small> '+safe(data[f.toLowerCase()])+'</p>').join('')+'<button class="secondary" type="button">Edit</button><button type="button">Delete</button>'+(kind==='students'?'<button type="button" data-fees="1">💳 Fees / Receipt</button>':'');if(kind==='students'){
+function studentAddressRows(value){
+ const address=String(value||'').trim();
+ const matches=[...address.matchAll(/\b(Door\s*(?:Number|No\.?|#)|Address\s*Line\s*[12]|Landmark|PIN\s*Code)\s*:/gi)];
+ if(!matches.length)return safe(address||'—');
+ const before=address.slice(0,matches[0].index).trim();
+ const lines=matches.map((match,index)=>{
+  const value=address.slice(match.index+match[0].length,matches[index+1]?.index??address.length).trim();
+  return value?'<div><small>'+safe(match[1])+'</small>'+safe(value)+'</div>':'';
+ });
+ return '<div class="student-address-lines">'+(before?'<div>'+safe(before)+'</div>':'')+lines.join('')+'</div>';
+}
+function studentDetailRows(data){
+ const fields=[['Course',directoryCourseName(data.course)],['Batch',data.batch],['Guardian',data.guardian],
+  ['Date of birth',String(data.dob||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1')],
+  ['Phone',data.phone],['Email',data.email],['Address',data.address],['Status',data.state],['Reference',data.reference]];
+ return '<dl class="student-record-details">'+fields
+  .filter(([label])=>label!=='Batch'||usesCourseBatches(data.course))
+  .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+
+   (label==='Address'?studentAddressRows(value):safe(value||'—'))+'</dd></div>').join('')+'</dl>';
+}
+rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.className=kind==='students'?'record student-record-card':'record';el.innerHTML='<strong>'+safe(data.name)+'</strong>'+(kind==='students'?'<br><span class="official-student-id-badge'+(validOfficialStudentId(data.studentCode)?'':' pending')+'">'+(validOfficialStudentId(data.studentCode)?safe(data.studentCode):'ALIA ID not assigned yet')+'</span>':'')+(kind==='students'?studentDetailRows(data):schemas[kind].filter(f=>f!=='Name').map(f=>'<p><small>'+safe(f)+':</small> '+safe(data[f.toLowerCase()])+'</p>').join(''))+'<button class="secondary" type="button">Edit</button><button type="button">Delete</button>'+(kind==='students'?'<button type="button" data-fees="1">💳 Fees / Receipt</button>':'');if(kind==='students'){
  if(data.educationLevel){
   const edu=document.createElement('p'),label=document.createElement('small');
   label.textContent='School / College Studies: ';
@@ -2170,6 +2204,7 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   };
   el.append(copyOfficial);
   const info=document.createElement('p');info.className='section-note';
+  info.classList.add('student-exam-access');
   info.textContent='Private Exam Result Access ID (different from official roll number): '+(data.examid||'Not issued. Edit and save to generate an Exam Access ID.');
   el.insertBefore(info,el.querySelector('button'));
   const copy=document.createElement('button');copy.type='button';copy.className='secondary';
