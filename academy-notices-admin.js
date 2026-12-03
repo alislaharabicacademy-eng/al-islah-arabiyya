@@ -1,12 +1,12 @@
 import{collection,getDocs,doc,writeBatch,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import{pronunciationGroupKey}from'./academy-course-catalog-core.js';
+import{directoryCourseIdentity}from'./academy-course-catalog-core.js';
 export function initAcademyNotices({db,allow,courseKey,courseYearOf}){
  const $=id=>document.getElementById(id);let kind='student',students=[],teachers=[],groups=new Map(),history=[],ready=false,version=0,busy=false,courseNames=new Map();
  const data=async name=>(await getDocs(collection(db,name))).docs.map(d=>({id:d.id,...d.data(),_id:d.id}));
  const elem=(tag,txt)=>{const e=document.createElement(tag);e.textContent=txt;return e};
  const setCount=(id,v)=>{$('overview-count-'+id).textContent=String(v)};
  const eligible=s=>!['inactive','completed','archived','rejected','withdrawn'].includes(String(s.state||'').toLowerCase())&&s.recordStatus!=='archived';
- const groupedCourse=value=>{const alias=pronunciationGroupKey(value,courseNames);return alias==='arabic-pronunciation'?alias:courseKey(value)};
+ const groupedCourse=value=>directoryCourseIdentity(value,courseNames);
  const key=s=>{const course=groupedCourse(s.course);return JSON.stringify([course,courseYearOf({...s,course}),String(s.batch||'')])};
  const chosen=()=>{const val=$('notice-audience').value;if(!ready||!val)return [];const list=kind==='student'?students.filter(eligible):teachers;if(val==='all')return list;if(val.startsWith('group:'))return list.filter(s=>key(s)===val.slice(6));return list.filter(s=>s._id===val.slice(3))};
  function counts(){ $('notice-recipient-count').textContent=ready?chosen().length+' recipient(s) at publication':'Loading recipients…';$('notice-publish').disabled=!ready||busy||!chosen().length }

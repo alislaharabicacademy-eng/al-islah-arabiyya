@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pronunciationGroupKey} from '../academy-course-catalog-core.js';
+import {directoryCourseIdentity} from '../academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from '../existing-student-review-utils.js';
 
 class FakeNode{
@@ -62,7 +62,7 @@ function mockFirestore(){
    Object.assign(item,patch);updates.push({ref,patch});},
   isProfilePhoto(){return false},
   academyCourseLabel(x){return String(x||'')},
-  matchingStudentForRequest,requestReviewBucket,pronunciationGroupKey,
+  matchingStudentForRequest,requestReviewBucket,directoryCourseIdentity,
   isVerifiedAcademyAdmin(){return true},
   serverTimestamp(){return 'now'},
   Timestamp:{fromDate(x){return {toMillis:()=>x.getTime()}}},
@@ -75,7 +75,7 @@ async function loadModule(stubs){
  const source=readFileSync(new URL('../existing-student-intake-admin.js',import.meta.url),'utf8')
   .replace(/^import .*?;\s*$/gm,'');
  globalThis.__studentReviewTestStubs=stubs;
- const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,isProfilePhoto,academyCourseLabel,pronunciationGroupKey,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
+ const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,isProfilePhoto,academyCourseLabel,directoryCourseIdentity,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
  const encoded=Buffer.from(prefix+source,'utf8').toString('base64');
  return import('data:text/javascript;base64,'+encoded+'#test-'+(globalThis.__reviewImportCount=(globalThis.__reviewImportCount||0)+1));
 }
