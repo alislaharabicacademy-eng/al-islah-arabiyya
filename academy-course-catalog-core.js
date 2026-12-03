@@ -6,6 +6,16 @@ export function academyCourseLabel(input){
   .replace(/\s*[\u2013\u2014-]\s*\d+\s*years?\s*$/i,'')
   .replace(/\s+/g,' ').trim().slice(0,120);
 }
+// Match only Arabic Pronunciation, including historical spelling and separators.
+export function isArabicPronunciationCourse(value){
+ return /^arabicpron(?:un|oun)ciation(?:class|course)?$/.test(academyCourseLabel(value).toLowerCase().replace(/[^a-z]/g,''));
+}
+// Group historical IDs by their known catalog label without rewriting records.
+export function pronunciationGroupKey(value,courseNames=new Map()){
+ const raw=String(value||'unassigned');
+ return isArabicPronunciationCourse(raw)||isArabicPronunciationCourse(courseNames.get(raw))
+  ?'arabic-pronunciation':raw;
+}
 export function validAcademyCourseId(id){
  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(id||'')) &&
   id!=='admission-form-config';
@@ -17,6 +27,14 @@ export function normaliseAcademyCourseList(rows){
   const name=academyCourseLabel(data.name);
   if(!validAcademyCourseId(id)||!name||data.published!==true||used.has(id))continue;
   used.add(id);result.push({id,name});
+ }
+ const matching=result.filter(row=>isArabicPronunciationCourse(row.id)||isArabicPronunciationCourse(row.name));
+ // Keep the actual published document ID, never generate a replacement ID.
+ if(matching.length){
+  const preferred=matching.find(row=>row.id==='arabic-pronunciation')||matching.slice().sort((a,b)=>a.id.localeCompare(b.id))[0];
+  const remaining=result.filter(row=>!matching.includes(row));
+  remaining.push({id:preferred.id,name:'Arabic Pronunciation'});
+  return remaining.sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
  }
  return result.sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
 }
