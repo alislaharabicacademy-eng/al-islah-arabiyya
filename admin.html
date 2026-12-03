@@ -950,7 +950,7 @@ const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
  const courseExamAdmin=initExamSessionAdmin({db,auth,onPublication:()=>examAdmin.load(),onPromotion:syncAllTeacherRosters});
  const studentAccounts=initStudentAccountAdmin({db});
  const studentProfileRequests=initStudentProfileRequests({db,auth,onLoadIntoEditor:openStudentEdit});
- const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery,onEnrollmentSync:async()=>{await renderRecords('students');await notices.refresh()}});
+ const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery,onEnrollmentSync:async()=>{await renderRecords('students');await notices.refresh();const [records,grants]=await Promise.all([getDocs(collection(db,'students')),getDocs(collection(db,'studentAccess'))]);const approved=new Set(grants.docs.filter(d=>d.data().enabled===true).map(d=>d.id));for(const d of records.docs.filter(d=>approved.has(d.id)))await studentAccounts.syncStudent(d.id,d.data())}});
  const competitionAdmin=initCompetitionCertificateAdmin({db});
  const siteSettingsAdmin=initSiteSettingsAdmin({db,auth});
   const principalCeremonyAccess=initPrincipalCeremonyAccess({db,auth});
