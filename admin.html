@@ -1023,21 +1023,29 @@ onAuthStateChanged(auth,async user=>{
      notices.refresh();
   }
 });
+function isHiddenUnpublishedCourse(id,details){
+ if(details?.published===true)return false;
+ const quranTilawath=value=>/^qurantilawat(?:h)?$/.test(String(value||'').toLowerCase().replace(/[^a-z]/g,''));
+ return [id,details?.name].some(value=>arabicPronunciationIdentity(value)||quranTilawath(value));
+}
 function registerCourseOption(id,details={}){
  const name=String(details.name||id).trim();
  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)||!name)return;
  if(!defaults[id])defaults[id]={name,duration:'',description:'',eligibility:'',kitabs:[],syllabus:'',fees:'',timings:''};
  else defaults[id].name=name;
  const courseLabel=academyCourseLabel(name);
+ const hide=isHiddenUnpublishedCourse(id,details);
  for(const selectId of ['course','studentCourse','studentFilter','applicationFilter','catalogClass','monthlyAttendanceCourse']){
   const dropdown=$(selectId);
   const existing=[...dropdown.options].find(o=>o.value===id);
+  if(hide){existing?.remove();continue}
   const label=courseLabel;
   if(existing)existing.textContent=label;
   else dropdown.add(new Option(label,id));
  }
  for(const dropdown of document.querySelectorAll('#teacherSubjectRows select.subject-class')){
   const existing=[...dropdown.options].find(o=>o.value===id);
+  if(hide){existing?.remove();continue}
   if(existing)existing.textContent=courseLabel;
   else dropdown.add(new Option(courseLabel,id));
  }
@@ -1066,7 +1074,7 @@ function dedupePronunciationStudentFilter(){
 function renderCourseList(){
  const list=$('courseList');if(!list)return;
  list.replaceChildren();
- const entries=[...$('course').options].filter(o=>o.value);
+ const entries=[...$('course').options].filter(o=>o.value&&!isHiddenUnpublishedCourse(o.value,courseRegistry.get(o.value)));
  entries.forEach(option=>{
   const id=option.value,details=courseRegistry.get(id)||defaults[id]||{},name=(details.name||option.textContent).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim();
   const item=document.createElement('div');item.className='record';
@@ -1962,7 +1970,7 @@ if(kind==='students'){
  }catch(err){console.warn('Course labels unavailable:',err.code||err.message)}
  const filter=$('studentFilter');
  for(const row of snap.docs){
-  for(const key of directoryKeys(row.data()))if(![...filter.options].some(o=>o.value===key))
+  for(const key of directoryKeys(row.data()))if(!isHiddenUnpublishedCourse(key,courseRegistry.get(key))&&![...filter.options].some(o=>o.value===key))
    filter.add(new Option(directoryCourseName(key),key));
  }
  dedupePronunciationStudentFilter();
