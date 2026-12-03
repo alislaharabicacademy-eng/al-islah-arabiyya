@@ -128,6 +128,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
    String(course||'Unassigned').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   )||'Unassigned');
  }
+ const maktabLabelMatch=(form,student,id)=>form.course==='childrens-quran-maktab'&&student.course==='maktab'&&form.studentId===id&&/^ALIA[0-9]{5}$/.test(String(form.studentCode||''))&&form.studentCode===student.studentCode&&samePerson(form,student)&&Boolean(String(form.batch||'').trim())&&String(form.batch).trim().toLowerCase()===String(student.batch||'').trim().toLowerCase()&&String(student.state||'').toLowerCase()==='active'&&student.recordStatus!=='archived'&&!(student.additionalEnrollments||[]).some(e=>e.course==='childrens-quran-maktab');
  function approvedLink(item){
   const {row,data}=item;
   const linked=cachedOfficial.filter(x=>(data.studentId&&x.id===data.studentId)||x.data.existingStudentRequestId===row.id);
@@ -138,6 +139,11 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
   }
   const student=linked[0],record=student.data;
   if(data.studentCode&&record.studentCode&&data.studentCode!==record.studentCode)return {status:'Student ID mismatch — review',student};
+  if(maktabLabelMatch(data,record,student.id)){
+   const v=data.maktabLabelVerification;
+   if(v?.studentId===student.id&&v?.studentCode===record.studentCode&&v?.batch===record.batch&&v?.officialCourse==='maktab')return {status:'Linked — active in verified legacy Maktab class',student,active:true};
+   return {status:'Same student and batch — Maktab course label needs confirmation',student,maktabCandidate:true};
+  }
   if(groupCourse(record.course)!==groupCourse(data.course)){
    if(groupCourse(data.course)==='arabic-pronunciation'&&verifiedArabicEnrollment(record,cachedCourseNames))return {status:'Linked — verified additional enrollment',student,active:true};
    const extra=(Array.isArray(record.additionalEnrollments)?record.additionalEnrollments:[]).find(e=>groupCourse(e.course)===groupCourse(data.course));
@@ -171,6 +177,42 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
   info.textContent='Test registration '+code+' permanently deleted. No other student records changed.';
   await refreshRequests();
   return true;
+ }
+ async function verifyMaktabLabels(page,button,status){
+  if(!(await currentAdmin()))return;
+  button.disabled=true;
+  try{
+   const [forms,students]=await Promise.all([getDocs(collection(db,'existingStudentRequests')),getDocs(collection(db,'students'))]);
+   const candidates=[],blocked=[];
+   for(const form of forms.docs.filter(d=>d.data().status==='Approved'&&d.data().course==='childrens-quran-maktab')){
+    const f=form.data(),matches=students.docs.filter(d=>d.id===f.studentId||(f.studentCode&&d.data().studentCode===f.studentCode)||samePerson(f,d.data())||d.data().existingStudentRequestId===form.id);
+    if(matches.length!==1){blocked.push(f.studentCode||form.id);continue}
+    const target=matches[0],st=target.data();
+    if(st.course==='childrens-quran-maktab')continue;
+    if(!maktabLabelMatch(f,st,target.id)){blocked.push(f.studentCode||form.id);continue}
+    const old=f.maktabLabelVerification;
+    if(old?.studentId===target.id&&old?.studentCode===st.studentCode&&old?.batch===st.batch&&old?.officialCourse==='maktab')continue;
+    candidates.push({form,target,code:f.studentCode});
+   }
+   const plan=candidates.length+' exact identity and batch matches; '+blocked.length+' forms require separate review.';
+   status.textContent=plan;
+   if(!candidates.length)return;
+   if(!confirm(plan+' Confirm that these historical Children’s Quran Maktab forms refer to the SAME existing Maktab enrollment, not a second course. '+candidates.map(c=>c.code).join(', ')+'. Only registration verification metadata will change. Continue?'))return;
+   let count=0;const failed=[];
+   for(const c of candidates){
+    try{
+     await runTransaction(db,async tx=>{
+      const [f,st]=await Promise.all([tx.get(c.form.ref),tx.get(c.target.ref)]);
+      if(!f.exists()||!st.exists()||f.data().status!=='Approved'||!maktabLabelMatch(f.data(),st.data(),c.target.id))throw Error('Identity or batch changed');
+      tx.update(c.form.ref,{maktabLabelVerification:{studentId:c.target.id,studentCode:c.code,batch:st.data().batch,officialCourse:'maktab',verifiedAt:serverTimestamp(),verifiedBy:auth.currentUser.uid}});
+     });count++;
+    }catch(e){failed.push(c.code+': '+e.message)}
+   }
+   await refreshRequests();
+   const message=count+' legacy Maktab links verified. '+blocked.length+' need review. '+failed.join(' | ')+' No student course, ID, fees or attendance changed.';
+   pageDom(page,'Students').prepend(label('Verification result',message));
+  }catch(e){status.textContent='Verification failed: '+e.message}
+  finally{button.disabled=false}
  }
  async function repairApprovedLink(item){
   if(!(await currentAdmin()))throw Error('Admin sign-in required.');
@@ -365,7 +407,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
   const details=document.createElement('details');details.className='intake-form-row';
   const summary=document.createElement('summary');
   summary.textContent='👤 '+String(data.name||'Student')+' · '+
-   String(data.studentCode||'ESR-'+row.id.slice(0,12).toUpperCase())+
+   String(data.studentCode||'ESR-'+row.id.slice(0,12).toUpperCase())+(data.status==='Approved'?(approvedLink(item).active?' · ✓ Verified active':' · Review needed'):'')+
    (match?.kind==='possible-duplicate'||match?.kind==='ambiguous'?' · ⚠ DUPLICATE CHECK':'');
   details.append(summary,card);
   return details;
@@ -405,6 +447,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
    title.textContent='📚 '+fullCourseLabel(course)+' · '+matches.length+' '+page.label.toLowerCase()+' forms';
    records.replaceChildren();
    if(page.bucket==='approved'&&course==='arabic-pronunciation'&&matches.length){const status=document.createElement('p');status.setAttribute?.('role','status');const repair=button('Repair & Sync Arabic Enrollments',()=>syncArabicApproved(page,repair,status),false);records.append(repair,status);}
+   if(page.bucket==='approved'&&course==='childrens-quran-maktab'&&matches.some(item=>approvedLink(item).maktabCandidate)){const status=document.createElement('p');status.setAttribute?.('role','status');const verify=button('Verify Matching Maktab Records',()=>verifyMaktabLabels(page,verify,status),false);records.append(verify,status);}
    if(!matches.length)
     records.append(label('No forms','There are no '+page.label.toLowerCase()+' forms for this course.'));
    for(const item of matches)records.append(renderRequestCard(item));
