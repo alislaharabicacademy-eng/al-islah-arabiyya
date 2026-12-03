@@ -1030,6 +1030,25 @@ function registerCourseOption(id,details={}){
  if(typeof classNames!=='undefined')classNames[id]=courseLabel;
 }
 const courseRegistry=new Map();
+const arabicPronunciationIdentity=value=>/^arabicpron(?:un|oun)ciation(?:class|course)?$/.test(String(value||'').toLowerCase().replace(/[^a-z]/g,''));
+function isArabicPronunciation(value){return arabicPronunciationIdentity(value)||arabicPronunciationIdentity(courseRegistry.get(String(value||''))?.name)}
+function arabicPronunciationCourseId(){
+ const entries=[...courseRegistry].filter(([id,data])=>data.published===true&&isArabicPronunciation(id));
+ return entries.length===1?entries[0][0]:entries.find(([id])=>id==='arabic-pronunciation')?.[0]||null;
+}
+function studentDirectoryCourseKey(value){
+ if(isArabicPronunciation(value))return arabicPronunciationCourseId()||'arabic-pronunciation';
+ return String(value||'unassigned');
+}
+function dedupePronunciationStudentFilter(){
+ const select=$('studentFilter'),selected=select.value;
+ const options=[...select.options].filter(o=>isArabicPronunciation(o.value)||arabicPronunciationIdentity(o.textContent));
+ if(!options.length)return;
+ const id=arabicPronunciationCourseId()||'arabic-pronunciation';
+ for(const option of options)option.remove();
+ select.add(new Option('Arabic Pronunciation',id));
+ if(options.some(o=>o.value===selected))select.value=id;
+}
 function renderCourseList(){
  const list=$('courseList');if(!list)return;
  list.replaceChildren();
@@ -1069,7 +1088,7 @@ async function hydrateCourseOptions(){
   const saved=await getDocs(collection(db,'courses'));
   saved.docs.forEach(d=>{const x=d.data();if(x.name){registerCourseOption(d.id,x);courseRegistry.set(d.id,{...defaults[d.id],...x})}});
  }catch(err){$('courseListStatus').textContent='Could not load saved courses: '+err.message}
- renderCourseList();
+ dedupePronunciationStudentFilter();renderCourseList();
 }
 function renderEligibilityPreview(){
  const element=$('eligibilityPreview');
@@ -1454,7 +1473,7 @@ const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
    if(!current.exists())throw Error('Student record not found.');
    if(!catalog.exists()||catalog.data().published!==true)throw Error('Select a published Academy course.');
    const data=current.data(),existing=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
-   if(courseKey(data.course)===courseKey(course)||existing.some(e=>courseKey(e.course)===courseKey(course)))throw Error('This course is already attached to the student. Do not register a duplicate.');
+   if(studentDirectoryCourseKey(data.course)===studentDirectoryCourseKey(course)||courseKey(data.course)===courseKey(course)||existing.some(e=>studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(course)||courseKey(e.course)===courseKey(course)))throw Error('This course is already attached to the student. Do not register a duplicate.');
    const entry={course,batch:storedStudentBatch(course,batch),joiningDate,courseYear:course==='muballigha'?1:0,state:'Pending activation',addedAt,addedBy};
    const next=[...existing,entry];
    transaction.update(ref,{additionalEnrollments:next});
@@ -1780,10 +1799,10 @@ $('generateMissingStudentIds').onclick=async()=>{
  }catch(error){note.textContent='Stopped: '+error.message+'. Previously issued IDs are preserved. Retry to continue missing IDs.'}
  finally{button.disabled=false}
 };
-async function renderRecords(kind){const singular=kind.slice(0,-1),list=$(singular+'List');list.textContent='Loading…';try{const snap=await getDocs(kind==='students'?collection(db,kind):query(collection(db,kind),limit(150)));list.replaceChildren();const rows=kind==='students'&&$('studentFilter').value!=='all'?snap.docs.filter(d=>courseKey(d.data().course)===$('studentFilter').value):snap.docs;
+async function renderRecords(kind){const singular=kind.slice(0,-1),list=$(singular+'List');list.textContent='Loading…';try{const snap=await getDocs(kind==='students'?collection(db,kind):query(collection(db,kind),limit(150)));list.replaceChildren();const rows=kind==='students'&&$('studentFilter').value!=='all'?snap.docs.filter(d=>courseKey(d.data().course)===courseKey($('studentFilter').value)||studentDirectoryCourseKey(d.data().course)===studentDirectoryCourseKey($('studentFilter').value)):snap.docs;
 const accessByStudent=new Map();
 const courseNames=new Map();
-const directoryCourseName=key=>courseNames.get(key)||defaults[key]?.name||
+const directoryCourseName=key=>isArabicPronunciation(key)?'Arabic Pronunciation':courseNames.get(key)||defaults[key]?.name||
  academyCourseLabel(String(key||'Unassigned').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()));
 if(kind==='students'){
  try{
@@ -1793,20 +1812,26 @@ if(kind==='students'){
  }catch(err){console.warn('Course labels unavailable:',err.code||err.message)}
  const filter=$('studentFilter');
  for(const row of snap.docs){
-  const key=String(row.data().course||'unassigned');
+  const key=studentDirectoryCourseKey(row.data().course);
   if(![...filter.options].some(o=>o.value===key))
    filter.add(new Option(directoryCourseName(key),key));
  }
+ dedupePronunciationStudentFilter();
  try{const access=await getDocs(collection(db,'studentAccess'));for(const record of access.docs)accessByStudent.set(record.id,record.data())}
  catch(err){console.warn('Student Account badges unavailable:',err.code||err.message)}
 }
-if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=(s.course||'Unassigned')+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
-if(!rows.length){list.innerHTML='<p class="empty">No '+(kind==='students'?'students for this course':'records')+' yet.</p>';return}
+if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
+if(kind==='students'){
+ const selected=$('studentFilter').value;
+ const pending=snap.docs.flatMap(d=>(Array.isArray(d.data().additionalEnrollments)?d.data().additionalEnrollments:[]).filter(e=>e.state==='Pending activation'&&(selected==='all'||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(selected))).map(e=>({d,e})));
+ if(pending.length){const section=document.createElement('details');section.className='record';section.open=true;const heading=document.createElement('summary');heading.textContent='Additional course requests · '+pending.length+' pending activation';section.append(heading);for(const {d,e} of pending){const line=document.createElement('p');line.textContent=[d.data().name,d.data().studentCode,directoryCourseName(e.course),e.batch,'Pending activation — not in active roster'].filter(Boolean).join(' · ');section.append(line)}list.append(section)}
+}
+if(!rows.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='No '+(kind==='students'?'active primary students for this course':'records')+' yet.';list.append(empty);return}
 const studentGroups=new Map();
 if(kind==='students'){
  const counts=new Map();
  for(const row of rows){
-  const key=String(row.data().course||'unassigned');
+  const key=studentDirectoryCourseKey(row.data().course);
   counts.set(key,(counts.get(key)||0)+1);
  }
  for(const [key,count] of [...counts].sort((a,b)=>
@@ -1864,7 +1889,7 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   showAdditional(additional);enrolBox.append(savedCourses);
   const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
   const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
-  for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id))||details.published!==true)continue;coursePicker.add(new Option(details.name||id,id))}
+  for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||studentDirectoryCourseKey(id)===studentDirectoryCourseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id)||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(id))||details.published!==true||(isArabicPronunciation(id)&&id!==arabicPronunciationCourseId()))continue;coursePicker.add(new Option(directoryCourseName(id),id))}
   const extraBatch=makeBatchPicker('',''),joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
   for(const [field,caption] of [[coursePicker,'Additional course'],[extraBatch,'Batch'],[joining,'Joining date']]){const label=document.createElement('label');label.textContent=caption;label.append(field);extra.append(label)}
   const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
@@ -1979,7 +2004,7 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const summary=document.createElement('summary');summary.style.cssText='font-weight:750;cursor:pointer';
   summary.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
   studentFolder.append(summary,el);
-  studentGroups.get(String(data.course||'unassigned')).append(studentFolder);
+  studentGroups.get(studentDirectoryCourseKey(data.course)).append(studentFolder);
  }else list.append(el)})}catch(err){list.textContent='Unable to load records: '+err.message}}
 
 $('studentAttendanceDate').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});$('loadStudentAttendance').onclick=async()=>{const day=$('studentAttendanceDate').value,root=$('studentAttendanceReport');root.textContent='Loading attendance…';try{const teachers=await getDocs(collection(db,'teachers'));root.replaceChildren();for(const t of teachers.docs){const snap=await getDoc(doc(db,'teacherAttendance',t.id,'days',day));if(!snap.exists())continue;for(const [subject,record] of Object.entries(snap.data().subjects||{})){const box=document.createElement('div');box.className='record';appendInfo(box,'Teacher',t.data().name);appendInfo(box,'Subject',record.subject||subject.split('__').pop());appendInfo(box,'Class',record.course||'—');if(record.classType==='makeup')appendInfo(box,'Class Type','Approved Makeup · Original: '+record.originalDate);if(record.course==='maktab')appendInfo(box,'Batch',record.batch||'—');for(const s of Object.values(record.students||{}))appendInfo(box,s.name||'Student',s.status||'Not marked');const reset=document.createElement('button');reset.type='button';reset.textContent='↺ Reset this subject attendance';reset.onclick=async()=>{if(!confirm('Reset '+subject+' for '+(t.data().name||'teacher')+' on '+day+'?\nThe old attendance will be archived in this date record. The teacher can submit again.'))return;reset.disabled=true;try{await updateDoc(doc(db,'teacherAttendance',t.id,'days',day),{['subjects.'+subject]:deleteField(),resetHistory:arrayUnion({subject,record,resetAt:new Date().toISOString(),resetBy:auth.currentUser.email})});alert('Attendance reset. Teacher can refresh and submit again.');$('loadStudentAttendance').click()}catch(e){alert('Reset failed: '+e.message);reset.disabled=false}};box.append(reset);root.append(box)}}if(!root.children.length)root.textContent='No subject-wise student attendance found for this date.'}catch(e){root.textContent='Could not load attendance: '+e.message}};
