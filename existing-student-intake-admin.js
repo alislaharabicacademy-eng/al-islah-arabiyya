@@ -5,7 +5,7 @@
  */
 import {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {isProfilePhoto} from './profile-photo.js';
-import {academyCourseLabel} from './academy-course-catalog-core.js';
+import {academyCourseLabel,pronunciationGroupKey} from './academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from './existing-student-review-utils.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
 
@@ -121,7 +121,9 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
  ]));
  let cachedRequests=[],cachedCourseNames=new Map(),cachedCourseIds=[];
  const pageDom=(page,suffix)=>$(page.prefix+suffix);
+ const groupCourse=course=>pronunciationGroupKey(course,cachedCourseNames);
  function fullCourseLabel(course){
+  if(groupCourse(course)==='arabic-pronunciation')return 'Arabic Pronunciation';
   return String(cachedCourseNames.get(course)||academyCourseLabel(
    String(course||'Unassigned').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   )||'Unassigned');
@@ -230,7 +232,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
    ' across '+cachedCourseIds.length+' course'+(cachedCourseIds.length===1?'':'s')+'.';
   cards.replaceChildren();
   for(const course of cachedCourseIds){
-   const matches=rows.filter(item=>String(item.data.course||'unassigned')===course);
+   const matches=rows.filter(item=>groupCourse(item.data.course)===course);
    const tile=document.createElement('button');tile.type='button';tile.className='intake-course-card';
    const name=document.createElement('span');name.className='intake-course-name';
    name.textContent='📚 '+fullCourseLabel(course);
@@ -246,8 +248,8 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
    cards.append(label('No courses','No official course records available. Check Course Management.'));
   }
   if(page.selectedCourse!==null){
-   const course=page.selectedCourse;
-   const matches=rows.filter(item=>String(item.data.course||'unassigned')===course);
+   const course=groupCourse(page.selectedCourse);
+   const matches=rows.filter(item=>groupCourse(item.data.course)===course);
    cards.hidden=true;detail.hidden=false;
    title.textContent='📚 '+fullCourseLabel(course)+' · '+matches.length+' '+page.label.toLowerCase()+' forms';
    records.replaceChildren();
@@ -271,7 +273,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
    cachedCourseNames=new Map(courseSnap.docs.filter(d=>d.data()?.name).map(d=>[
     d.id,academyCourseLabel(d.data().name)
    ]));
-   const courses=new Set(cachedCourseNames.keys());
+   const courses=new Set([...cachedCourseNames.keys()].map(groupCourse));
    const official=studentSnap.docs.map(d=>({id:d.id,data:d.data()}));
    cachedRequests=[];
    const sorted=snap.docs.sort((a,b)=>
@@ -294,7 +296,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
       syncError='Official student was saved, but request status sync failed: '+(error.message||error);
      }
     }
-    courses.add(String(data.course||'unassigned'));
+    courses.add(groupCourse(data.course));
     cachedRequests.push({row,data,match,syncError,bucket:requestReviewBucket(data.status,match)});
    }
    cachedCourseIds=[...courses].filter(x=>x!=='admission-form-config').sort((a,b)=>
