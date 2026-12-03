@@ -946,7 +946,7 @@ import{compressProfilePhoto,photoAvatar,isProfilePhoto}from'./profile-photo.js';
 import{ensureOfficialStudentId,validOfficialStudentId}from'./student-numbering.js';
 import{existingAcademyStudentDetails,findDuplicateAcademyStudent}from'./existing-student-enrollment.js';
 import{academyCourseLabel}from'./academy-course-catalog.js';
-import{verifiedArabicEnrollment}from'./academy-course-catalog-core.js';
+import{verifiedArabicEnrollment}from'./academy-course-catalog-core.js?v=additional-activation';
 import{isVerifiedMasterAdmin}from'./admin-role-status.js';
 import{isVerifiedAcademyAdmin}from'./academy-admin-access.js';
 import{initExistingStudentIntakeAdmin}from'./existing-student-intake-admin.js';
@@ -1536,6 +1536,51 @@ $('courseBatchesEnabled').addEventListener('change',refreshCourseBatchSettings);
 $('courseBatchCount').addEventListener('change',refreshCourseBatchSettings);
 $('courseBatchNumber').addEventListener('change',refreshCourseBatchSettings);
 showCourseBatchType();
+async function activateAdditionalArabicCourse(studentId,request,batch){
+ if(!active||!auth.currentUser||!isArabicPronunciation(request.course))throw Error('A verified admin and an Arabic Pronunciation request are required.');
+ const course=courseKey(request.course),actor=auth.currentUser.uid;
+ if(usesCourseBatches(course)&&(!batch||(!batchLabels(batchCountFor(course)).includes(batch)&&batch!==request.batch)))
+  throw Error('Choose a valid batch for this student.');
+ const activatedAt=new Date().toISOString();
+ await runTransaction(db,async transaction=>{
+  const ref=doc(db,'students',studentId),accessRef=doc(db,'studentAccess',studentId);
+  const student=await transaction.get(ref),access=await transaction.get(accessRef);
+  if(!student.exists())throw Error('Student record not found.');
+  const data=student.data();
+  if(data.recordStatus==='archived'||String(data.state||'').toLowerCase()!=='active')throw Error('The original student record must be active.');
+  const entries=Array.isArray(data.additionalEnrollments)?data.additionalEnrollments:[];
+  const index=entries.findIndex(entry=>entry.course===request.course&&entry.addedAt===request.addedAt);
+  if(index<0)throw Error('Pending course request not found.');
+  const entry=entries[index];
+  if(entry.state==='Active'&&entry.source==='admin-activated-additional-course')return;
+  if(entry.state!=='Pending activation')throw Error('This request is no longer pending.');
+  const next=entries.slice();
+  next[index]={...entry,batch:usesCourseBatches(course)?batch:'',state:'Active',
+   source:'admin-activated-additional-course',activatedAt,activatedBy:actor};
+  transaction.update(ref,{additionalEnrollments:next});
+  if(access.exists())transaction.update(accessRef,{additionalEnrollments:next.map(
+   ({course,batch,joiningDate,courseYear,state,source})=>({course,batch,joiningDate,courseYear,state,...(source?{source}:{})})
+  )});
+ });
+ await syncAllTeacherRosters();
+}
+function appendAdditionalCourseActivation(section,studentId,request){
+ if(!isArabicPronunciation(request.course))return;
+ const batch=makeBatchPicker(request.course,request.batch||'');
+ if(usesCourseBatches(request.course)){
+  const label=document.createElement('label');label.textContent='Arabic Pronunciation batch';label.append(batch);section.append(label);
+ }
+ const button=document.createElement('button');button.type='button';button.textContent='Activate additional course';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ button.onclick=async()=>{
+  if(usesCourseBatches(request.course)&&!batch.value){status.textContent='Choose the batch before activating.';return}
+  button.disabled=true;status.textContent='Activating course and updating attendance rosters…';
+  try{await activateAdditionalArabicCourse(studentId,request,batch.value);await renderRecords('students')}
+  catch(error){status.textContent='Could not finish activation: '+error.message;button.disabled=false}
+ };
+ section.append(button,status);
+}
+
 function readCourseBatchSettings(){
  const count=Number($('courseBatchCount').value);
  if(!validBatchCount(count))throw Error('Enter a whole number from 5 to 500.');
@@ -1929,7 +1974,7 @@ if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students
 if(kind==='students'){
  const selected=$('studentFilter').value;
  const pending=snap.docs.flatMap(d=>(Array.isArray(d.data().additionalEnrollments)?d.data().additionalEnrollments:[]).filter(e=>e.state==='Pending activation'&&(selected==='all'||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(selected))).map(e=>({d,e})));
- if(pending.length){const section=document.createElement('details');section.className='record';section.open=true;const heading=document.createElement('summary');heading.textContent='Additional course requests · '+pending.length+' pending activation';section.append(heading);for(const {d,e} of pending){const line=document.createElement('p');line.textContent=[d.data().name,d.data().studentCode,directoryCourseName(e.course),e.batch,'Pending activation — not in active roster'].filter(Boolean).join(' · ');section.append(line)}list.append(section)}
+ if(pending.length){const section=document.createElement('details');section.className='record';section.open=true;const heading=document.createElement('summary');heading.textContent='Additional course requests · '+pending.length+' pending activation';section.append(heading);for(const {d,e} of pending){const line=document.createElement('p');line.textContent=[d.data().name,d.data().studentCode,directoryCourseName(e.course),e.batch,'Pending activation — not in active roster'].filter(Boolean).join(' · ');section.append(line);appendAdditionalCourseActivation(section,d.id,e)}list.append(section)}
 }
 if(!rows.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='No '+(kind==='students'?'active primary students for this course':'records')+' yet.';list.append(empty);return}
 const studentGroups=new Map();
@@ -1994,9 +2039,11 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const extra=document.createElement('details'),summary=document.createElement('summary');summary.textContent='＋ Add Another Course';extra.append(summary);
   const coursePicker=document.createElement('select');coursePicker.add(new Option('Select additional course',''));
   for(const [id,details] of courseRegistry){if(id==='alima'||courseKey(id)===courseKey(data.course)||studentDirectoryCourseKey(id)===studentDirectoryCourseKey(data.course)||additional.some(e=>courseKey(e.course)===courseKey(id)||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(id))||details.published!==true||(isArabicPronunciation(id)&&id!==arabicPronunciationCourseId()))continue;coursePicker.add(new Option(directoryCourseName(id),id))}
-  const extraBatch=makeBatchPicker('',''),joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
+  let extraBatch=makeBatchPicker('','');
+ coursePicker.onchange=()=>{const next=makeBatchPicker(coursePicker.value,'');extraBatch.replaceWith(next);extraBatch=next};
+ const joining=document.createElement('input');joining.type='date';joining.max=new Date(Date.now()+330*60000).toISOString().slice(0,10);joining.value=joining.max;
   for(const [field,caption] of [[coursePicker,'Additional course'],[extraBatch,'Batch'],[joining,'Joining date']]){const label=document.createElement('label');label.textContent=caption;label.append(field);extra.append(label)}
-  const warning=document.createElement('p');warning.className='section-note';warning.textContent='Draft enrollment only: additional course remains pending activation until attendance, fees, exams and class links are integrated. Existing student ID and primary course are unchanged.';
+  const warning=document.createElement('p');warning.className='section-note';warning.textContent='Arabic Pronunciation requests can be activated in Additional course requests for the class directory and attendance. Additional-course fees, exams and meeting links are handled separately.';
   const add=document.createElement('button');add.type='button';add.textContent='Save additional course (pending activation)';
   const note=document.createElement('p');note.className='status';note.setAttribute('role','status');
   add.onclick=async()=>{
@@ -3425,7 +3472,11 @@ $('syncStudentTeachingNow').onclick=async()=>{
  finally{button.disabled=false}
 };
 async function syncAllTeacherRosters(){const teachers=await getDocs(collection(db,'teachers'));await Promise.all(teachers.docs.map(t=>syncTeacherRoster(t.id,t.data())));await syncStudentTeachingDirectory(db)}
-async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:usesCourseBatches(a.course)?a.batch||'':'',batchesEnabled:usesCourseBatches(a.course),timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>a.course&&courseKey(d.data().course)===courseKey(a.course)&&(!usesCourseBatches(a.course)||(a.batch?d.data().batch===a.batch:!isMaktabCourse(a.course)&&!d.data().batch))&&d.data().state!=='Inactive').map(d=>({id:d.id,name:d.data().name||'Student'}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
+async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));
+const rosterCourseNames=new Map([...courseRegistry].map(([id,course])=>[id,course.name]));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:usesCourseBatches(a.course)?a.batch||'':'',batchesEnabled:usesCourseBatches(a.course),timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>a.course&&d.data().state!=='Inactive'&&[
+ d.data(),verifiedArabicEnrollment(d.data(),rosterCourseNames)
+].some(enrollment=>enrollment&&courseKey(enrollment.course)===courseKey(a.course)&&
+ (!usesCourseBatches(a.course)||(a.batch?enrollment.batch===a.batch:!isMaktabCourse(a.course)&&!enrollment.batch)))).map(d=>({id:d.id,name:d.data().name||'Student'}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
 $('teacherForm').onsubmit=async e=>{
  e.preventDefault();
  if(!active||!editingTeacherOriginal)return;
