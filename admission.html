@@ -86,7 +86,7 @@ window.saveAdmissionToDashboard=async p=>{if(!db)throw Error('Firestore unavaila
 import{initializeApp,getApps}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import{getFirestore,doc,getDoc}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{publicAdmissionCourses,publicAdmissionLabel}from'./admission-course-utils.js';
-import{fetchPublishedAcademyCourses}from'./academy-course-catalog.js';
+import{fetchPublishedAcademyCourses}from'./academy-course-catalog.js?v=admission-choice';
 (async()=>{
 try{
  const cfg=await fetch('firebase-config.json',{cache:'no-store'}).then(r=>r.json());
@@ -106,7 +106,7 @@ try{
    if(snap.exists()&&Array.isArray(snap.data().admissionFormCourses)){data=snap.data();break}
   }catch(e){console.warn('Legacy course admission settings unavailable:',courseId,e.code||e.message)}
  }
- const publishedCourses=await fetchPublishedAcademyCourses(getFirestore(app));
+ const publishedCourses=await fetchPublishedAcademyCourses(getFirestore(app),{admissionOnly:true});
  const fields=data?.admissionFormFields;
  if(Array.isArray(fields)){
  const holder=document.getElementById('customAdmissionFields');
