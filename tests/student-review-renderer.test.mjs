@@ -60,6 +60,7 @@ function mockFirestore(){
   async updateDoc(ref,patch){const item=table[ref.collection].find(row=>row.id===ref.id);
    if(!item)throw Error('missing request');
    Object.assign(item,patch);updates.push({ref,patch});},
+  async runTransaction(_db,work){const writes=[];await work({get:api.getDoc,update:(ref,patch)=>writes.push({ref,patch})});for(const {ref,patch} of writes)await api.updateDoc(ref,patch);},
   isProfilePhoto(){return false},
   academyCourseLabel(x){return String(x||'')},
   matchingStudentForRequest,requestReviewBucket,pronunciationGroupKey,
@@ -75,7 +76,7 @@ async function loadModule(stubs){
  const source=readFileSync(new URL('../existing-student-intake-admin.js',import.meta.url),'utf8')
   .replace(/^import .*?;\s*$/gm,'');
  globalThis.__studentReviewTestStubs=stubs;
- const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,isProfilePhoto,academyCourseLabel,pronunciationGroupKey,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
+ const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,runTransaction,isProfilePhoto,academyCourseLabel,pronunciationGroupKey,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
  const encoded=Buffer.from(prefix+source,'utf8').toString('base64');
  return import('data:text/javascript;base64,'+encoded+'#test-'+(globalThis.__reviewImportCount=(globalThis.__reviewImportCount||0)+1));
 }
@@ -203,4 +204,21 @@ test('approved form totals are not mistaken for active official student totals',
  tile.onclick();
  assert.match(visibleText(ui.get('existingIntakeApprovedStudents')),/No verified official student record/);
  assert.equal(firestore.updates.filter(x=>x.ref.id.startsWith('audit-form-')).length,0);
+});
+
+test('approved form repair links the verified existing ID without changing the student record',async()=>{
+ const firestore=mockFirestore(),ui=renderUI();
+ firestore.table.courses.push({id:'arabic-pronunciation',name:'Arabic Pronunciation'},{id:'old-arabic',name:'Arabic pronunciation'});
+ firestore.table.students.push({id:'pupil-1',name:'Test Pupil',dob:'2012-01-01',course:'arabic-pronunciation',studentCode:'ALIA00420',state:'Active',feeLedger:{paid:true}});
+ firestore.table.existingStudentRequests.push({id:'form-pupil-1',name:'Test Pupil',dob:'2012-01-01',course:'old-arabic',studentCode:'ALIA00420',status:'Approved'});
+ const {initExistingStudentIntakeAdmin}=await loadModule(firestore);
+ const component=initExistingStudentIntakeAdmin({db:{},auth:{currentUser:{uid:'verified-admin',email:'admin@example.com',emailVerified:true}},onReview:()=>{}});
+ await component.refresh();
+ const tile=findNodes(ui.get('existingIntakeApprovedCourses'),n=>n.tagName==='BUTTON'&&visibleText(n).includes('Arabic Pronunciation'))[0];
+ tile.onclick();
+ const b=findNodes(ui.get('existingIntakeApprovedStudents'),n=>n.tagName==='BUTTON'&&visibleText(n).includes('Verify & Link Existing Student'))[0];
+ assert.ok(b);await b.onclick();
+ assert.equal(firestore.table.existingStudentRequests.find(x=>x.id==='form-pupil-1').studentId,'pupil-1');
+ assert.deepEqual(firestore.table.students.find(x=>x.id==='pupil-1').feeLedger,{paid:true});
+ assert.equal(firestore.updates.filter(x=>x.ref.collection==='students').length,0);
 });
