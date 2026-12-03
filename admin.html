@@ -933,7 +933,7 @@ import{compressProfilePhoto,photoAvatar,isProfilePhoto}from'./profile-photo.js';
 import{ensureOfficialStudentId,validOfficialStudentId}from'./student-numbering.js';
 import{existingAcademyStudentDetails,findDuplicateAcademyStudent}from'./existing-student-enrollment.js';
 import{academyCourseLabel}from'./academy-course-catalog.js';
-import{courseBatchSettings,courseBatchOptions,validCourseBatch}from'./academy-course-catalog-core.js';
+import{courseBatchSettings,courseBatchOptions,validCourseBatch,directoryCourseIdentity}from'./academy-course-catalog-core.js';
 import{isVerifiedMasterAdmin}from'./admin-role-status.js';
 import{isVerifiedAcademyAdmin}from'./academy-admin-access.js';
 import{initExistingStudentIntakeAdmin}from'./existing-student-intake-admin.js';
@@ -1039,7 +1039,7 @@ function arabicPronunciationCourseId(){
 }
 function studentDirectoryCourseKey(value){
  if(isArabicPronunciation(value))return arabicPronunciationCourseId()||'arabic-pronunciation';
- return String(value||'unassigned');
+ return directoryCourseIdentity(value,new Map([...courseRegistry].map(([id,d])=>[id,d.name||id])));
 }
 function dedupePronunciationStudentFilter(){
  const select=$('studentFilter'),selected=select.value;
@@ -2854,7 +2854,7 @@ async function renderApplications(){
  try{
   const snap=await getDocs(query(collection(db,'applications'),limit(200)));
   const allRows=snap.docs.sort((a,b)=>applicationDateTime(b.data().submittedAt)-applicationDateTime(a.data().submittedAt));
-  const rows=$('applicationFilter').value==='all'?allRows:allRows.filter(d=>courseKey(d.data().course)===$('applicationFilter').value);
+  const rows=$('applicationFilter').value==='all'?allRows:allRows.filter(d=>studentDirectoryCourseKey(d.data().course)===studentDirectoryCourseKey($('applicationFilter').value));
   $('applicationFilterCount').textContent=rows.length+' applications';
   const pending=rows.filter(d=>!['Approved','Rejected'].includes(d.data().status));
   $('applicationCount').textContent='Total: '+rows.length+' · New: '+pending.length+' · Approved: '+rows.filter(d=>d.data().status==='Approved').length+' · Rejected: '+rows.filter(d=>d.data().status==='Rejected').length;
