@@ -5,11 +5,11 @@
  */
 import {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {isProfilePhoto} from './profile-photo.js';
-import {academyCourseLabel,pronunciationGroupKey} from './academy-course-catalog-core.js';
+import {academyCourseLabel,pronunciationGroupKey,verifiedArabicEnrollment} from './academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from './existing-student-review-utils.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
 
-export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApproved}){
+export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApproved,onEnrollmentSync}){
  const $=id=>document.getElementById(id);
  const info=$('existingIntakeAdminStatus');
  const create=$('existingIntakeCreateLink'),copy=$('existingIntakeCopyLink');
@@ -139,6 +139,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
   const student=linked[0],record=student.data;
   if(data.studentCode&&record.studentCode&&data.studentCode!==record.studentCode)return {status:'Student ID mismatch — review',student};
   if(groupCourse(record.course)!==groupCourse(data.course)){
+   if(groupCourse(data.course)==='arabic-pronunciation'&&verifiedArabicEnrollment(record,cachedCourseNames))return {status:'Linked — verified additional enrollment',student,active:true};
    const extra=(Array.isArray(record.additionalEnrollments)?record.additionalEnrollments:[]).find(e=>groupCourse(e.course)===groupCourse(data.course));
    return {status:extra?'Additional course: '+String(extra.state||'Not verified'):'Official student is in another course',student};
   }
@@ -170,6 +171,63 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
    tx.update(row.ref,{studentId:target.id,studentCode:student.studentCode,reconciledAt:serverTimestamp(),reconciledByUid:auth.currentUser.uid});
   });
   await refreshRequests();
+ }
+ async function syncArabicApproved(page,button,status){
+  if(!(await currentAdmin()))return;
+  button.disabled=true;
+  try{
+   const [courseSnap,requestSnap,studentSnap]=await Promise.all([getDocs(collection(db,'courses')),getDocs(collection(db,'existingStudentRequests')),getDocs(collection(db,'students'))]);
+   const published=courseSnap.docs.filter(d=>d.data().published===true&&pronunciationGroupKey(d.id,new Map([[d.id,d.data().name]]))==='arabic-pronunciation');
+   if(published.length!==1)throw Error('Expected exactly one published Arabic Pronunciation course. No records changed.');
+   const canonical=published[0].id,courseData=published[0].data();
+   const names=new Map(courseSnap.docs.map(d=>[d.id,d.data().name]));
+   const group=v=>pronunciationGroupKey(v,names);
+   const forms=requestSnap.docs.filter(d=>d.data().status==='Approved'&&group(d.data().course)==='arabic-pronunciation');
+   const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v&&v<=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+   const inactive=s=>['inactive','completed','archived','rejected','withdrawn','deleted','suspended'].includes(String(s.state||'').toLowerCase())||s.recordStatus==='archived';
+   const candidates=[],blocked=[],already=new Set();
+   for(const form of forms){
+    const f=form.data(),matches=studentSnap.docs.filter(d=>d.id===f.studentId||d.data().studentCode===f.studentCode||samePerson(f,d.data()));
+    const match=matches.length===1?matches[0]:null,s=match?.data();
+    if(!s||match.id!==f.studentId||!/^ALIA[0-9]{5}$/.test(String(f.studentCode||''))||s.studentCode!==f.studentCode||!samePerson(f,s)||inactive(s)){blocked.push((f.studentCode||form.id)+': identity, link or active status needs review');continue}
+    if(group(s.course)==='arabic-pronunciation'||verifiedArabicEnrollment(s,names)){already.add(match.id);continue}
+    const extras=Array.isArray(s.additionalEnrollments)?s.additionalEnrollments:[],prior=extras.filter(e=>group(e.course)==='arabic-pronunciation');
+    if(prior.length>1||prior.some(e=>e.state!=='Pending activation')||!validDate(f.joiningDate)||f.batch||courseData.batchEnabled===true){blocked.push(f.studentCode+': existing enrollment, date or batch requires review');continue}
+    candidates.push({form,match,code:f.studentCode});
+   }
+   const counts=new Map();for(const c of candidates)counts.set(c.match.id,(counts.get(c.match.id)||0)+1);
+   const safe=candidates.filter(c=>counts.get(c.match.id)===1);
+   for(const c of candidates.filter(c=>counts.get(c.match.id)>1))blocked.push(c.code+': multiple approved forms for same student');
+   const plan=forms.length+' approved forms; '+already.size+' already enrolled; '+safe.length+' verified additional enrollments can be linked; '+blocked.length+' forms need manual review.';
+   status.textContent=plan+(blocked.length?' '+blocked.join(' | '):'');
+   if(!safe.length)return;
+   if(!confirm(plan+' Preserve original primary course, ALIA ID and fees. Link these verified additional enrollments?'))return;
+   let done=0;const failures=[];
+   for(const c of safe){
+    try{
+     await runTransaction(db,async tx=>{
+      const studentRef=doc(db,'students',c.match.id),catalogRef=doc(db,'courses',canonical);
+      const [req,student,catalog]=await Promise.all([tx.get(c.form.ref),tx.get(studentRef),tx.get(catalogRef)]);
+      if(!req.exists()||!student.exists()||!catalog.exists())throw Error('Record unavailable');
+      const f=req.data(),s=student.data(),cat=catalog.data();
+      if(f.status!=='Approved'||f.studentId!==c.match.id||f.studentCode!==c.code||s.studentCode!==c.code||!samePerson(f,s)||inactive(s)||group(f.course)!=='arabic-pronunciation'||cat.published!==true||cat.batchEnabled===true||f.batch||!validDate(f.joiningDate))throw Error('Records changed');
+      if(group(s.course)==='arabic-pronunciation'||verifiedArabicEnrollment(s,names))return;
+      const extras=Array.isArray(s.additionalEnrollments)?s.additionalEnrollments:[],prior=extras.filter(e=>group(e.course)==='arabic-pronunciation');
+      if(prior.length>1||prior.some(e=>e.state!=='Pending activation'))throw Error('Conflicting additional enrollment');
+      const entry={...(prior[0]||{}),course:canonical,batch:'',courseYear:0,joiningDate:f.joiningDate,state:'Active',source:'approved-existing-student-form',requestId:c.form.id,verifiedAt:new Date().toISOString(),verifiedBy:auth.currentUser.uid};
+      tx.update(studentRef,{additionalEnrollments:[...extras.filter(e=>group(e.course)!=='arabic-pronunciation'),entry]});
+      tx.update(c.form.ref,{reconciledAt:serverTimestamp(),reconciledByUid:auth.currentUser.uid});
+     });
+     done++;
+    }catch(e){failures.push(c.code+': '+e.message)}
+   }
+   await refreshRequests();
+   if(typeof onEnrollmentSync==='function')await onEnrollmentSync();
+   status.textContent='Verified additional enrollments linked: '+done+' / '+safe.length+'. '+(failures.length?failures.join(' | '):'Primary courses and original ALIA IDs preserved.')+' '+(blocked.length?blocked.join(' | '):'');
+   info.textContent=status.textContent;
+   // Refresh recreates the detail DOM; show the result in its current panel.
+   const current=pageDom(page,'Students');current.prepend?.(label('Repair result',status.textContent));
+  }catch(e){status.textContent='Repair failed: '+e.message}finally{button.disabled=false}
  }
  function rowsForPage(page){
   return cachedRequests.filter(item=>page.bucket==='pending'
@@ -317,6 +375,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
    cards.hidden=true;detail.hidden=false;
    title.textContent='📚 '+fullCourseLabel(course)+' · '+matches.length+' '+page.label.toLowerCase()+' forms';
    records.replaceChildren();
+   if(page.bucket==='approved'&&course==='arabic-pronunciation'&&matches.length){const status=document.createElement('p');status.setAttribute?.('role','status');const repair=button('Repair & Sync Arabic Enrollments',()=>syncArabicApproved(page,repair,status),false);records.append(repair,status);}
    if(!matches.length)
     records.append(label('No forms','There are no '+page.label.toLowerCase()+' forms for this course.'));
    for(const item of matches)records.append(renderRequestCard(item));
