@@ -142,6 +142,7 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 <div class="stats"><div class="stat"><strong id="previewClassCount">0</strong><small>Assigned Classes</small></div><div class="stat"><strong id="previewSubjectCount">0</strong><small>Assigned Subjects</small></div></div>
 <h3 class="preview-heading">📚 Assigned Classes &amp; Subjects</h3>
 <div id="previewAssignments"></div>
+<a id="temporaryAdminAttendance" class="button" hidden>Record Attendance as Academy Admin</a>
 <p class="hint">This preview has no teacher attendance submission, teacher authentication, or impersonation actions. Use the normal Admin Panel for authorized changes.</p>
 </div>
 <div class="actions preview-actions"><a class="button" href="admin.html">↗ Open Admin Panel</a><button id="adminPreviewSwitchMode" class="secondary" type="button" hidden>⇄ My Teacher / Administration</button><button id="adminPreviewLogout" class="secondary" type="button">Sign Out</button></div>
@@ -242,6 +243,9 @@ async function showAdminTeacherPreview(user,version){
     const assignments=Array.isArray(roster.assignments)?roster.assignments:
      (Array.isArray(teacher.assignments)?teacher.assignments:[]);
     $('previewName').textContent=teacher.name||'Teacher';
+    const attendance = $('temporaryAdminAttendance');
+    attendance.hidden = user.email !== 'alislaharabicacademy@gmail.com' || !user.emailVerified || Date.now() >= Date.parse('2026-12-03T18:30:00Z');
+    attendance.href = 'teacher-attendance.html?' + new URLSearchParams({id:selected,mode:'admin-attendance'});
     renderPreviewAssignments(assignments);
     $('previewDetails').hidden=false;
     $('previewStatus').textContent='Read-only live preview. Access recorded in the security audit.';
