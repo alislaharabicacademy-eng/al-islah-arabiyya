@@ -1462,7 +1462,7 @@ function updateHistoricIntakeVisibility(){
  $('existingStudentRecordsVerified').required=historic;
 }
 const isMaktabCourse=course=>['maktab','childrens-quran-maktab'].includes(courseKey(course));
-const defaultsToBatches=course=>isMaktabCourse(course)||/^tajwee(?:d|th)forgirls$/.test(
+const defaultsToBatches=course=>isMaktabCourse(course)||isArabicPronunciation(course)||/^tajwee(?:d|th)forgirls$/.test(
  String(courseKey(course)||'').toLowerCase().replace(/[^a-z]/g,'')
 );
 const usesCourseBatches=course=>{
