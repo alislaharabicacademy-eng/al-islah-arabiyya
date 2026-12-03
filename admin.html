@@ -1530,6 +1530,39 @@ async function activateAdditionalArabicCourse(studentId,request,batch){
  });
  await syncAllTeacherRosters();
 }
+async function endLegacyArabicEnrollment(studentId,expectedCourse){
+ if(!active||!auth.currentUser)throw Error('Admin sign-in required.');
+ const refs=await getDocs(collection(db,'teacherRosters'));
+ const affected=refs.docs.filter(roster=>(roster.data().assignments||[]).some(assignment=>
+  isArabicPronunciation(assignment.course)&&assignment.students?.some(student=>student.id===studentId)
+ ));
+ await runTransaction(db,async transaction=>{
+  const studentRef=doc(db,'students',studentId),accessRef=doc(db,'studentAccess',studentId);
+  const student=await transaction.get(studentRef),access=await transaction.get(accessRef);
+  const rosters=await Promise.all(affected.map(roster=>transaction.get(roster.ref)));
+  if(!student.exists()||!['maktab','childrens-quran-maktab'].includes(courseKey(student.data().course)))
+   throw Error('The student does not have a primary Maktab enrollment.');
+  const data=student.data(),activeEntry=verifiedArabicEnrollment(data);
+  if(activeEntry?.course!==expectedCourse||activeEntry.source!=='approved-existing-student-form')
+   throw Error('The original verified additional enrollment has changed. Refresh the record.');
+  const now=new Date().toISOString(),actor=auth.currentUser.uid;
+  const entries=data.additionalEnrollments.map(entry=>entry===activeEntry?
+   {...entry,state:'Withdrawn',withdrawnAt:now,withdrawnBy:actor}:entry);
+  transaction.update(studentRef,{additionalEnrollments:entries});
+  if(access.exists()){
+   const privateEntries=Array.isArray(access.data().additionalEnrollments)?access.data().additionalEnrollments:[];
+   transaction.update(accessRef,{additionalEnrollments:privateEntries.map(entry=>
+    entry.course===expectedCourse&&entry.state==='Active'&&(!entry.source||entry.source==='approved-existing-student-form')?
+     {...entry,state:'Withdrawn'}:entry)});
+  }
+  for(const roster of rosters){
+   if(!roster.exists())continue;
+   const assignments=(roster.data().assignments||[]).map(assignment=>isArabicPronunciation(assignment.course)?
+    {...assignment,students:(assignment.students||[]).filter(student=>student.id!==studentId)}:assignment);
+   transaction.update(roster.ref,{assignments,updatedAt:now});
+  }
+ });
+}
 function appendAdditionalCourseActivation(section,studentId,request){
  if(!isArabicPronunciation(request.course))return;
  const batch=makeBatchPicker(request.course,request.batch||'');
@@ -2130,7 +2163,19 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
     const name=document.createElement('strong');name.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
     const note=document.createElement('p');note.textContent='Verified additional enrollment · Primary: '+directoryCourseName(data.course)+' · Student ID unchanged';
     const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='View original student record';edit.onclick=()=>openStudentEdit(d.id,data);
-    secondary.append(name,note,edit);group.append(secondary);
+    secondary.append(name,note,edit);
+    if(verifiedExtra.source==='approved-existing-student-form'&&['maktab','childrens-quran-maktab'].includes(courseKey(data.course))){
+     const withdraw=document.createElement('button');withdraw.type='button';withdraw.className='secondary';
+     withdraw.textContent='Remove Arabic Pronunciation enrollment';
+     withdraw.onclick=async()=>{
+      if(!confirm('Remove only the extra Arabic Pronunciation enrollment for '+String(data.name||'this student')+'? Their Maktab enrollment and Student ID will be kept.'))return;
+      withdraw.disabled=true;
+      try{await endLegacyArabicEnrollment(d.id,verifiedExtra.course);await renderRecords('students')}
+      catch(error){alert('Could not remove this enrollment: '+error.message);withdraw.disabled=false}
+     };
+     secondary.append(withdraw);
+    }
+    group.append(secondary);
    }
   }
  }else list.append(el)})}catch(err){list.textContent='Unable to load records: '+err.message}}
