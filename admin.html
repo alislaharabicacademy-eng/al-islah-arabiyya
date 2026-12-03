@@ -1536,22 +1536,30 @@ $('courseBatchesEnabled').addEventListener('change',refreshCourseBatchSettings);
 $('courseBatchCount').addEventListener('change',refreshCourseBatchSettings);
 $('courseBatchNumber').addEventListener('change',refreshCourseBatchSettings);
 showCourseBatchType();
+function readCourseBatchSettings(){
+ const count=Number($('courseBatchCount').value);
+ if(!validBatchCount(count))throw Error('Enter a whole number from 5 to 500.');
+ const enabled=$('courseBatchesEnabled').checked,batch=$('courseBatchNumber').value;
+ const patch={batchesEnabled:enabled,batchCount:count};
+ if(enabled&&batchLabels(count).includes(batch))patch.batchTypes={[batch]:$('courseBatchType').value};
+ return patch;
+}
+function applySavedCourseSettings(id,patch){
+ const previous=courseRegistry.get(id)||{};
+ courseRegistry.set(id,{...previous,...patch,batchTypes:{...previous.batchTypes,...patch.batchTypes}});
+ updateStudentBatchVisibility();
+ updateMonthlyAttendanceBatch();
+ document.querySelectorAll('#teacherSubjectRows .teacher-subject-row').forEach(updateAssignmentBatch);
+}
 $('saveCourseBatchType').onclick=async()=>{
- const course=courseKey($('course').value),batch=$('courseBatchNumber').value,type=$('courseBatchType').value;
- const enabled=$('courseBatchesEnabled').checked,count=Number($('courseBatchCount').value);
+ const course=courseKey($('course').value);
  const button=$('saveCourseBatchType'),status=$('courseBatchStatus');
  if(!active||!course)return;
- if(!validBatchCount(count)){status.textContent='Enter a whole number from 5 to 500.';return}
- refreshCourseBatchSettings();
- const details=courseRegistry.get(course)||{};
- const patch={batchesEnabled:enabled,batchCount:count};
- if(enabled&&batchLabels(count).includes(batch))patch.batchTypes={[batch]:type};
  button.disabled=true;
  try{
+  const patch=readCourseBatchSettings();
   await setDoc(doc(db,'courses',course),patch,{merge:true});
-  courseRegistry.set(course,{...details,...patch,batchTypes:{...details.batchTypes,...patch.batchTypes}});
-  updateStudentBatchVisibility();
-  updateMonthlyAttendanceBatch();
+  applySavedCourseSettings(course,patch);
   await syncAllTeacherRosters();
   if(courseKey($('course').value)===course)status.textContent='Batch settings saved.';
  }catch(error){status.textContent='Unable to finish updating batch settings: '+error.message}
@@ -3324,7 +3332,7 @@ $('catalogClass').onchange=showCatalogClass;
 $('saveClassSubjects').onclick=async()=>{const course=$('catalogClass').value,subjects=[...new Set($('catalogSubjects').value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean))];$('catalogStatus').textContent='Saving…';try{await setDoc(doc(db,'classSubjects',course),{subjects});subjectCatalog[course]=subjects;$('catalogResult').textContent='✓ Class subjects saved for '+$('catalogClass').selectedOptions[0].textContent;document.querySelectorAll('.teacher-subject-row').forEach(updateSubjectChoices);closeTeacherCatalog()}catch(e){$('catalogStatus').textContent='Save failed: '+e.message}};
 function updateSubjectChoices(row){const course=row.querySelector('.subject-class').value,subject=row.querySelector('.subject-choice'),previous=subject.value;subject.replaceChildren();subject.add(new Option('Select subject',''));for(const name of subjectCatalog[course]||[])subject.add(new Option(name,name));if(previous&&!subjectCatalog[course]?.includes(previous))subject.add(new Option(previous+' (previous assignment)',previous));subject.value=previous}
 function addTeacherSubjectRow(value='',assignedClass='',assignedBatch='',assignedTiming='',assignedKitab=''){const root=$('teacherSubjectRows'),row=document.createElement('div');row.className='teacher-subject-row';const course=document.createElement('select');course.className='subject-class';course.setAttribute('aria-label','Assigned class');course.add(new Option('Select class',''));for(const option of $('studentCourse').options)if(option.value)course.add(new Option(option.textContent,option.value));course.value=assignedClass;const subject=document.createElement('select');subject.className='subject-choice';subject.setAttribute('aria-label','Subject');subject.add(new Option('Select subject',''));if(value)subject.add(new Option(value,value));subject.value=value;course.onchange=()=>{subject.value='';batch.value='';updateSubjectChoices(row);updateAssignmentBatch(row)};const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove';remove.onclick=()=>row.remove();const batch=document.createElement('select');batch.className='subject-batch';batch.setAttribute('aria-label','Assigned batch');populateBatchPicker(batch,assignedClass,assignedBatch.trim());const timing=document.createElement('input');timing.className='subject-timing';timing.placeholder='Timing (e.g. 8:00 PM – 9:00 PM)';timing.value=assignedTiming;const kitab=document.createElement('input');kitab.className='subject-kitab';kitab.maxLength=140;kitab.placeholder='Kitab / Book taught (optional)';kitab.value=assignedKitab;for(const [el,label] of [[course,'Class'],[batch,'Batch'],[subject,'Subject'],[kitab,'Kitab / Book'],[timing,'Timing']]){const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='display:flex;flex-direction:column;gap:5px;min-width:135px;flex:1';wrap.append(el);row.append(wrap)}row.append(remove);row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:end';root.append(row);updateSubjectChoices(row);updateAssignmentBatch(row)}
-function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=usesCourseBatches(row.querySelector('.subject-class').value);wrap.style.display=maktab?'flex':'none';batch.required=maktab;populateBatchPicker(batch,row.querySelector('.subject-class').value,maktab?batch.value:'')}
+function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=usesCourseBatches(row.querySelector('.subject-class').value);wrap.style.display=maktab?'flex':'none';batch.disabled=!maktab;batch.required=maktab;populateBatchPicker(batch,row.querySelector('.subject-class').value,maktab?batch.value:'')}
 function setTeacherSubjects(value,assignments=[]){
  $('teacherSubjectRows').replaceChildren();
  if(Array.isArray(assignments)&&assignments.length){
@@ -4033,10 +4041,13 @@ $('save').onclick=async()=>{if(!active)return;const id=$('course').value,data={}
   year,title:year===3?'Aalima · 3rd Year':'Muballiga · '+(year===1?'1st':'2nd')+' Year',
   subjects:$('curriculumYear'+year).value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
  })).filter(entry=>entry.subjects.length);}
- data.published=$('published').checked;$('save').disabled=true;$('status').textContent='Saving…';try{await setDoc(doc(db,'courses',id),data,{merge:true});
+ data.published=$('published').checked;$('save').disabled=true;$('status').textContent='Saving…';try{
+ const changesBatchVisibility=usesCourseBatches(id)!==$('courseBatchesEnabled').checked;
+ Object.assign(data,readCourseBatchSettings());
+ await setDoc(doc(db,'courses',id),data,{merge:true});
 // Course publication and Admission Form listing are separate controls.
  // Do not automatically re-insert a course the Admin previously hid.
 
-registerCourseOption(id,data);courseRegistry.set(id,{...(courseRegistry.get(id)||{}),...data});renderCourseList();$('status').textContent='✓ Saved successfully. Course selectors are updated throughout the admin panel.'}catch(e){$('status').textContent='Save failed: '+e.message}finally{$('save').disabled=false}};
+registerCourseOption(id,data);applySavedCourseSettings(id,data);renderCourseList();if(changesBatchVisibility)await syncAllTeacherRosters();$('status').textContent='✓ Saved successfully. Course selectors are updated throughout the admin panel.'}catch(e){$('status').textContent='Save failed: '+e.message}finally{$('save').disabled=false}};
 }catch(e){$('setup').classList.remove('hidden');$('setup').textContent='Firebase setup error: '+e.message}}
 </script></body></html>
