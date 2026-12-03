@@ -5,7 +5,7 @@
  */
 import {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {isProfilePhoto} from './profile-photo.js';
-import {academyCourseLabel,pronunciationGroupKey} from './academy-course-catalog-core.js';
+import {academyCourseLabel,directoryCourseIdentity} from './academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from './existing-student-review-utils.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
 
@@ -121,7 +121,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
  ]));
  let cachedRequests=[],cachedCourseNames=new Map(),cachedCourseIds=[];
  const pageDom=(page,suffix)=>$(page.prefix+suffix);
- const groupCourse=course=>pronunciationGroupKey(course,cachedCourseNames);
+ const groupCourse=course=>directoryCourseIdentity(course,cachedCourseNames);
  function fullCourseLabel(course){
   if(groupCourse(course)==='arabic-pronunciation')return 'Arabic Pronunciation';
   return String(cachedCourseNames.get(course)||academyCourseLabel(
