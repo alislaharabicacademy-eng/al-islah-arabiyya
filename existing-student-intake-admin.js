@@ -147,6 +147,31 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
   return {status:inactive?'Linked — not active':'Linked — active in this course',student,active:!inactive};
  }
  const samePerson=(a,b)=>Boolean(a?.name&&a?.dob)&&String(a.name).trim().replace(/\s+/g,' ').toLowerCase()===String(b?.name||'').trim().replace(/\s+/g,' ').toLowerCase()&&String(a.dob)===String(b?.dob||'');
+ async function deleteOrphanTestForm(item){
+  if(!(await currentAdmin()))throw Error('Verified Admin sign-in required.');
+  const ref=item.row.ref;
+  const [fresh,students]=await Promise.all([getDoc(ref),getDocs(collection(db,'students'))]);
+  if(!fresh.exists()||fresh.data().status!=='Approved')throw Error('Approved form no longer available.');
+  const form=fresh.data(),code=String(form.studentCode||'');
+  if(!/^ALIA[0-9]{5}$/.test(code))throw Error('Original student ID is missing. Manual review required.');
+  const matches=students.docs.filter(d=>(form.studentId&&d.id===form.studentId)||d.data().studentCode===code||samePerson(form,d.data())||d.data().existingStudentRequestId===item.row.id);
+  if(matches.length)throw Error('An official student exists. No records deleted.');
+  if(!confirm('Permanently delete this orphan TEST registration '+code+'? Confirm it is test data, not a real student. The original ALIA ID will remain reserved.'))return false;
+  if(prompt('Type the exact Student ID '+code+' to confirm deletion:')!==code)return false;
+  await runTransaction(db,async tx=>{
+   const latest=await tx.get(ref);
+   if(!latest.exists()||latest.data().status!=='Approved'||latest.data().studentCode!==code||latest.data().studentId!==form.studentId||!samePerson(latest.data(),form))throw Error('Form changed. No records deleted.');
+   if(form.studentId){
+    const [record,access]=await Promise.all([tx.get(doc(db,'students',form.studentId)),tx.get(doc(db,'studentAccess',form.studentId))]);
+    if(record.exists()||access.exists())throw Error('Official student or login record still exists. Review before deletion.');
+   }
+   tx.delete(ref);
+  });
+  if((await getDoc(ref)).exists())throw Error('Deletion could not be verified.');
+  info.textContent='Test registration '+code+' permanently deleted. No other student records changed.';
+  await refreshRequests();
+  return true;
+ }
  async function repairApprovedLink(item){
   if(!(await currentAdmin()))throw Error('Admin sign-in required.');
   const {row}=item;
@@ -280,6 +305,10 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApprov
     if(audit.status==='No verified official student record'&&typeof onRecoverApproved==='function'){
      const b=button('Review Missing Record for Recovery',async()=>{b.disabled=true;try{await onRecoverApproved(row.id,data)}catch(e){status.textContent=e.message}finally{b.disabled=false}});
      card.append(b);
+    }
+    if(audit.status==='No verified official student record'&&/^ALIA[0-9]{5}$/.test(String(data.studentCode||''))){
+     const remove=button('Delete Orphan Test Form',async()=>{remove.disabled=true;try{await deleteOrphanTestForm(item)}catch(e){status.textContent=e.message}finally{remove.disabled=false}},false);
+     remove.style.color='#a72b24';card.append(remove);
     }
     card.append(status);
    }
