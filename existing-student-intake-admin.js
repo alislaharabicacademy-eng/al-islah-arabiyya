@@ -3,13 +3,13 @@
  * Requests NEVER become official students until an administrator verifies
  * the prior register and saves the historical enrollment in Student Details.
  */
-import {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {isProfilePhoto} from './profile-photo.js';
 import {academyCourseLabel,pronunciationGroupKey} from './academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from './existing-student-review-utils.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
 
-export function initExistingStudentIntakeAdmin({db,auth,onReview}){
+export function initExistingStudentIntakeAdmin({db,auth,onReview,onRecoverApproved}){
  const $=id=>document.getElementById(id);
  const info=$('existingIntakeAdminStatus');
  const create=$('existingIntakeCreateLink'),copy=$('existingIntakeCopyLink');
@@ -145,6 +145,32 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
   const inactive=['inactive','archived','completed','withdrawn','rejected','deleted','suspended'].includes(String(record.state||'').toLowerCase())||record.recordStatus==='archived';
   return {status:inactive?'Linked — not active':'Linked — active in this course',student,active:!inactive};
  }
+ const samePerson=(a,b)=>Boolean(a?.name&&a?.dob)&&String(a.name).trim().replace(/\s+/g,' ').toLowerCase()===String(b?.name||'').trim().replace(/\s+/g,' ').toLowerCase()&&String(a.dob)===String(b?.dob||'');
+ async function repairApprovedLink(item){
+  if(!(await currentAdmin()))throw Error('Admin sign-in required.');
+  const {row}=item;
+  const [fresh,students]=await Promise.all([getDoc(row.ref),getDocs(collection(db,'students'))]);
+  if(!fresh.exists()||fresh.data().status!=='Approved')throw Error('Form changed. Refresh and review.');
+  const form=fresh.data();
+  const candidates=students.docs.filter(d=>samePerson(form,d.data())||
+   (form.studentId&&d.id===form.studentId)||(form.studentCode&&d.data().studentCode===form.studentCode)||d.data().existingStudentRequestId===row.id);
+  if(candidates.length!==1)throw Error('Expected one existing official student; found '+candidates.length+'. Review the old register before restoring.');
+  const target=candidates[0],student=target.data();
+  if(!samePerson(form,student)||!/^ALIA[0-9]{5}$/.test(String(student.studentCode||''))||
+   (form.studentCode&&form.studentCode!==student.studentCode)||(form.studentId&&form.studentId!==target.id))
+   throw Error('Identity or original ID mismatch. No records changed.');
+  if(groupCourse(form.course)!==groupCourse(student.course))throw Error('Student belongs to another course. Do not replace the primary course; use additional enrollment review.');
+  if(!confirm('Verify this student against the Academy register. Link the approved form to '+student.studentCode+' without changing their course, fees or attendance?'))return;
+  await runTransaction(db,async tx=>{
+   const request=await tx.get(row.ref),record=await tx.get(target.ref);
+   if(!request.exists()||request.data().status!=='Approved'||!record.exists()||!samePerson(request.data(),record.data())||
+    record.data().studentCode!==student.studentCode||groupCourse(request.data().course)!==groupCourse(record.data().course)||
+    (request.data().studentId&&request.data().studentId!==target.id)||(request.data().studentCode&&request.data().studentCode!==student.studentCode))
+    throw Error('Records changed. Refresh and verify again.');
+   tx.update(row.ref,{studentId:target.id,studentCode:student.studentCode,reconciledAt:serverTimestamp(),reconciledByUid:auth.currentUser.uid});
+  });
+  await refreshRequests();
+ }
  function rowsForPage(page){
   return cachedRequests.filter(item=>page.bucket==='pending'
    ?item.bucket==='pending'||item.bucket==='duplicate-check'
@@ -186,7 +212,19 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
    const audit=approvedLink(item);
    card.append(label('Enrollment verification',audit.status));
    if(audit.student)card.append(label('Current official course',fullCourseLabel(audit.student.data.course)+(audit.student.data.batch?' · '+audit.student.data.batch:'')),label('Current official Student ID',audit.student.data.studentCode||'Not assigned'));
-   if(!audit.active)card.append(label('Action','Review the existing student record and original register before making any changes. Do not create a duplicate student.'));
+   if(!audit.active){
+    card.append(label('Action','Review the existing student record and original register before making any changes. Do not create a duplicate student.'));
+    const status=document.createElement('p');status.setAttribute?.('role','status');
+    if(audit.status==='Review student ID link'||audit.status==='No verified official student record'){
+     const b=button('Verify & Link Existing Student',async()=>{b.disabled=true;try{await repairApprovedLink(item);status.textContent='Link verified.'}catch(e){status.textContent=e.message}finally{b.disabled=false}},false);
+     card.append(b);
+    }
+    if(audit.status==='No verified official student record'&&typeof onRecoverApproved==='function'){
+     const b=button('Review Missing Record for Recovery',async()=>{b.disabled=true;try{await onRecoverApproved(row.id,data)}catch(e){status.textContent=e.message}finally{b.disabled=false}});
+     card.append(b);
+    }
+    card.append(status);
+   }
   }else if(data.status==='Rejected'||data.status==='Duplicate'){
    if(data.status==='Duplicate')
     card.append(label('Linked Student ID',data.studentCode||data.studentId||'Check official record'));
