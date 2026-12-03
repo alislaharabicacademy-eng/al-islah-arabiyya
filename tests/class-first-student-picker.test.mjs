@@ -64,3 +64,12 @@ test('Student picker does not read students or expose data to public, and existi
  assert.match(preview,/adminStudentPreviews/);
  assert.match(preview,/serverTimestamp\(\)/);
 });
+
+test('Arabic Pronunciation class picker includes both historical groups without changing records',()=>{
+ const rows=Array.from({length:6},(_,i)=>({id:'p'+i,name:'Student '+i,course:i<2?'arabic-pronunciation':'legacy-pronunciation'}));
+ const groups=buildClassFirstGroups(rows,{courseLabels:new Map([['legacy-pronunciation','Arabic pronunciation']])});
+ assert.equal(groups.length,1);
+ assert.equal(groups[0].label,'Arabic Pronunciation');
+ assert.equal(groups[0].records.length,6);
+ assert.equal(rows[5].course,'legacy-pronunciation');
+});
