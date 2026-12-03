@@ -2857,10 +2857,28 @@ async function renderApplications(){
      if(!confirm((action==='approve'?'Approve and enrol ':'Reject application for ')+(a.studentName||'this student')+'?'))return;
      el.querySelectorAll('button').forEach(b=>b.disabled=true);note.textContent='Saving…';
      try{
-      if(action==='approve'){
-       await setDoc(doc(db,'students',d.id),{name:a.studentName||'',course:a.course||'',guardian:a.guardianName||'',phone:a.phone||'',email:a.email||'',age:a.age||'',address:a.address||'',state:'Enrolled',reference:a.reference||d.id,approvedAt:new Date().toISOString()});
+      if(action==='approve'&&isArabicPronunciation(a.course)){
+       const canonical=arabicPronunciationCourseId();
+       if(!canonical)throw Error('No published Arabic Pronunciation course found.');
+       const existing=await getDocs(collection(db,'students'));
+       if(!a.dob)throw Error('Verify the applicant DOB before enrolling.');
+       if(findDuplicateAcademyStudent(existing.docs.map(x=>({id:x.id,data:x.data()})),{name:a.studentName,dob:a.dob}))throw Error('Matching student already exists. Review their existing record; do not create a duplicate.');
+       await runTransaction(db,async tx=>{
+        const applicationRef=doc(db,'applications',d.id),studentRef=doc(db,'students',d.id);
+        const latest=await tx.get(applicationRef),record=await tx.get(studentRef),catalog=await tx.get(doc(db,'courses',canonical));
+        if(!latest.exists()||['Approved','Rejected'].includes(latest.data().status)||record.exists())throw Error('Application already reviewed or student already exists.');
+        if(!catalog.exists()||catalog.data().published!==true||!isArabicPronunciation(latest.data().course))throw Error('Course or application changed. Refresh.');
+        const x=latest.data(),now=new Date().toISOString();
+        if(x.studentName!==a.studentName||x.dob!==a.dob)throw Error('Applicant details changed. Review again.');
+        tx.set(studentRef,{name:x.studentName||'',course:canonical,batch:'',courseYear:0,guardian:x.guardianName||'',dob:x.dob||'',phone:x.phone||'',email:x.email||'',age:x.age||'',address:x.address||'',state:'Enrolled',reference:x.reference||d.id,approvedAt:now});
+        tx.update(applicationRef,{status:'Approved',enrolledCourse:canonical,reviewedAt:now});
+       });
+      }else{
+       if(action==='approve'){
+        await setDoc(doc(db,'students',d.id),{name:a.studentName||'',course:a.course||'',guardian:a.guardianName||'',phone:a.phone||'',email:a.email||'',age:a.age||'',address:a.address||'',state:'Enrolled',reference:a.reference||d.id,approvedAt:new Date().toISOString()});
+       }
+       await setDoc(doc(db,'applications',d.id),{status:action==='approve'?'Approved':'Rejected',reviewedAt:new Date().toISOString()},{merge:true});
       }
-      await setDoc(doc(db,'applications',d.id),{status:action==='approve'?'Approved':'Rejected',reviewedAt:new Date().toISOString()},{merge:true});
       $('applicationStatus').textContent=action==='approve'?'✓ Application approved and student enrolled.':'✓ Application rejected.';
       await renderApplications();
      }catch(e){note.textContent='Action failed: '+e.message;el.querySelectorAll('button').forEach(b=>b.disabled=false)}
