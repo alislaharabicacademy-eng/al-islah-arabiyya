@@ -16,6 +16,19 @@ export function pronunciationGroupKey(value,courseNames=new Map()){
  return isArabicPronunciationCourse(raw)||isArabicPronunciationCourse(courseNames.get(raw))
   ?'arabic-pronunciation':raw;
 }
+// Directory only: preserve actual IDs and resolve historical display names
+// only when the catalog gives a unique answer. Never guess between distinct courses.
+export function directoryCourseIdentity(value,courseNames=new Map()){
+ const raw=String(value||'unassigned').trim();
+ const pronunciation=pronunciationGroupKey(raw,courseNames);
+ if(pronunciation==='arabic-pronunciation')return pronunciation;
+ if(courseNames.has(raw))return raw;
+ const normal=v=>academyCourseLabel(v).toLowerCase().replace(/[^a-z0-9]/g,'');
+ const match=normal(raw);
+ if(!match)return raw;
+ const candidates=[...courseNames].filter(([id,name])=>normal(id)===match||normal(name)===match);
+ return candidates.length===1?candidates[0][0]:raw;
+}
 export function validAcademyCourseId(id){
  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(id||'')) &&
   id!=='admission-form-config';
