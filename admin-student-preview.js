@@ -93,6 +93,12 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
   const badge=document.createElement('span');badge.className='tag';
   badge.textContent='Academy Academic Record · Read-only';card.append(badge);
   if(access?.enabled===false)line(card,'Student/guardian login is disabled. Academy records can still be previewed by authorized administrators.');
+  const extra=Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[];
+  if(extra.length){const heading=document.createElement('h4');heading.textContent='Additional Course Enrollments';card.append(heading);
+   for(const e of extra){const label=/^arabicpron(?:un|oun)ciation(?:class|course)?$/.test(String(e.course||'').toLowerCase().replace(/[^a-z]/g,''))?'Arabic Pronunciation':String(e.course||'').replace(/-/g,' ');
+    line(card,[label,e.batch,e.state||'Pending activation'].filter(Boolean).join(' · '));}
+   line(card,'Pending courses are not yet included in attendance or course fees.');
+  }
   const meetingSlots=renderTeachingPreview(card,student,access,teachingAssignments);
   const feeData={...access,...student,
    feeLedger:validFeeLedger(student.feeLedger||access?.feeLedger),
