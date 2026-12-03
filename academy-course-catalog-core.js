@@ -38,3 +38,22 @@ export function normaliseAcademyCourseList(rows){
  }
  return result.sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
 }
+
+// Per-course batch settings. Legacy Maktab courses start at 30, others at 5.
+// A disabled setting retains its count so re-enabling never renumbers batches.
+export function courseBatchSettings(course,data={}){
+ const legacy=['maktab','childrens-quran-maktab'].includes(String(course||''));
+ const enabled=typeof data.batchEnabled==='boolean'?data.batchEnabled:legacy;
+ const count=Number.isSafeInteger(data.batchCount)&&data.batchCount>=5?data.batchCount:legacy?30:5;
+ return {enabled,count};
+}
+export function courseBatchOptions(course,data={}){
+ const {count}=courseBatchSettings(course,data);
+ return Array.from({length:count},(_,i)=>'Batch '+(i+1));
+}
+export function validCourseBatch(course,data,batch){
+ const {enabled,count}=courseBatchSettings(course,data);
+ if(!enabled)return !batch;
+ const match=/^Batch ([1-9][0-9]*)$/.exec(String(batch||''));
+ return !!match&&Number.isSafeInteger(Number(match[1]))&&Number(match[1])<=count;
+}
