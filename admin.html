@@ -933,6 +933,7 @@ import{compressProfilePhoto,photoAvatar,isProfilePhoto}from'./profile-photo.js';
 import{ensureOfficialStudentId,validOfficialStudentId}from'./student-numbering.js';
 import{existingAcademyStudentDetails,findDuplicateAcademyStudent}from'./existing-student-enrollment.js';
 import{academyCourseLabel}from'./academy-course-catalog.js';
+import{verifiedArabicEnrollment}from'./academy-course-catalog-core.js';
 import{isVerifiedMasterAdmin}from'./admin-role-status.js';
 import{isVerifiedAcademyAdmin}from'./academy-admin-access.js';
 import{initExistingStudentIntakeAdmin}from'./existing-student-intake-admin.js';
@@ -949,7 +950,7 @@ const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
  const courseExamAdmin=initExamSessionAdmin({db,auth,onPublication:()=>examAdmin.load(),onPromotion:syncAllTeacherRosters});
  const studentAccounts=initStudentAccountAdmin({db});
  const studentProfileRequests=initStudentProfileRequests({db,auth,onLoadIntoEditor:openStudentEdit});
- const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery});
+ const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery,onEnrollmentSync:async()=>{await renderRecords('students');await notices.refresh()}});
  const competitionAdmin=initCompetitionCertificateAdmin({db});
  const siteSettingsAdmin=initSiteSettingsAdmin({db,auth});
   const principalCeremonyAccess=initPrincipalCeremonyAccess({db,auth});
@@ -1813,9 +1814,10 @@ $('generateMissingStudentIds').onclick=async()=>{
  }catch(error){note.textContent='Stopped: '+error.message+'. Previously issued IDs are preserved. Retry to continue missing IDs.'}
  finally{button.disabled=false}
 };
-async function renderRecords(kind){const singular=kind.slice(0,-1),list=$(singular+'List');list.textContent='Loading…';try{const snap=await getDocs(kind==='students'?collection(db,kind):query(collection(db,kind),limit(150)));list.replaceChildren();const rows=kind==='students'&&$('studentFilter').value!=='all'?snap.docs.filter(d=>courseKey(d.data().course)===courseKey($('studentFilter').value)||studentDirectoryCourseKey(d.data().course)===studentDirectoryCourseKey($('studentFilter').value)):snap.docs;
+async function renderRecords(kind){const singular=kind.slice(0,-1),list=$(singular+'List');list.textContent='Loading…';try{const snap=await getDocs(kind==='students'?collection(db,kind):query(collection(db,kind),limit(150)));list.replaceChildren();let rows=snap.docs;
 const accessByStudent=new Map();
 const courseNames=new Map();
+const directoryKeys=data=>{const primary=studentDirectoryCourseKey(data.course),extra=verifiedArabicEnrollment(data,courseNames);return extra?[...new Set([primary,studentDirectoryCourseKey(extra.course)])]:[primary]};
 const directoryCourseName=key=>isArabicPronunciation(key)?'Arabic Pronunciation':courseNames.get(key)||defaults[key]?.name||
  academyCourseLabel(String(key||'Unassigned').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()));
 if(kind==='students'){
@@ -1826,15 +1828,15 @@ if(kind==='students'){
  }catch(err){console.warn('Course labels unavailable:',err.code||err.message)}
  const filter=$('studentFilter');
  for(const row of snap.docs){
-  const key=studentDirectoryCourseKey(row.data().course);
-  if(![...filter.options].some(o=>o.value===key))
+  for(const key of directoryKeys(row.data()))if(![...filter.options].some(o=>o.value===key))
    filter.add(new Option(directoryCourseName(key),key));
  }
  dedupePronunciationStudentFilter();
+ const selected=filter.value;rows=selected==='all'?snap.docs:snap.docs.filter(d=>directoryKeys(d.data()).includes(studentDirectoryCourseKey(selected))||courseKey(d.data().course)===courseKey(selected));
  try{const access=await getDocs(collection(db,'studentAccess'));for(const record of access.docs)accessByStudent.set(record.id,record.data())}
  catch(err){console.warn('Student Account badges unavailable:',err.code||err.message)}
 }
-if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
+if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1;const extra=verifiedArabicEnrollment(s,courseNames);if(extra){const extraKey=directoryCourseName(studentDirectoryCourseKey(extra.course));counts[extraKey]=(counts[extraKey]||0)+1}}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
 if(kind==='students'){
  const selected=$('studentFilter').value;
  const pending=snap.docs.flatMap(d=>(Array.isArray(d.data().additionalEnrollments)?d.data().additionalEnrollments:[]).filter(e=>e.state==='Pending activation'&&(selected==='all'||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(selected))).map(e=>({d,e})));
@@ -1845,8 +1847,7 @@ const studentGroups=new Map();
 if(kind==='students'){
  const counts=new Map();
  for(const row of rows){
-  const key=studentDirectoryCourseKey(row.data().course);
-  counts.set(key,(counts.get(key)||0)+1);
+  for(const key of directoryKeys(row.data())){if($('studentFilter').value!=='all'&&key!==studentDirectoryCourseKey($('studentFilter').value))continue;counts.set(key,(counts.get(key)||0)+1);}
  }
  for(const [key,count] of [...counts].sort((a,b)=>
   directoryCourseName(a[0]).localeCompare(directoryCourseName(b[0])))){
@@ -2018,7 +2019,18 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const summary=document.createElement('summary');summary.style.cssText='font-weight:750;cursor:pointer';
   summary.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
   studentFolder.append(summary,el);
-  studentGroups.get(studentDirectoryCourseKey(data.course)).append(studentFolder);
+  if(studentGroups.has(studentDirectoryCourseKey(data.course)))studentGroups.get(studentDirectoryCourseKey(data.course)).append(studentFolder);
+  const verifiedExtra=verifiedArabicEnrollment(data,courseNames);
+  if(verifiedExtra){
+   const group=studentGroups.get(studentDirectoryCourseKey(verifiedExtra.course));
+   if(group){
+    const secondary=document.createElement('div');secondary.className='record';
+    const name=document.createElement('strong');name.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
+    const note=document.createElement('p');note.textContent='Verified additional enrollment · Primary: '+directoryCourseName(data.course)+' · Student ID unchanged';
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='View original student record';edit.onclick=()=>openStudentEdit(d.id,data);
+    secondary.append(name,note,edit);group.append(secondary);
+   }
+  }
  }else list.append(el)})}catch(err){list.textContent='Unable to load records: '+err.message}}
 
 $('studentAttendanceDate').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});$('loadStudentAttendance').onclick=async()=>{const day=$('studentAttendanceDate').value,root=$('studentAttendanceReport');root.textContent='Loading attendance…';try{const teachers=await getDocs(collection(db,'teachers'));root.replaceChildren();for(const t of teachers.docs){const snap=await getDoc(doc(db,'teacherAttendance',t.id,'days',day));if(!snap.exists())continue;for(const [subject,record] of Object.entries(snap.data().subjects||{})){const box=document.createElement('div');box.className='record';appendInfo(box,'Teacher',t.data().name);appendInfo(box,'Subject',record.subject||subject.split('__').pop());appendInfo(box,'Class',record.course||'—');if(record.classType==='makeup')appendInfo(box,'Class Type','Approved Makeup · Original: '+record.originalDate);if(record.course==='maktab')appendInfo(box,'Batch',record.batch||'—');for(const s of Object.values(record.students||{}))appendInfo(box,s.name||'Student',s.status||'Not marked');const reset=document.createElement('button');reset.type='button';reset.textContent='↺ Reset this subject attendance';reset.onclick=async()=>{if(!confirm('Reset '+subject+' for '+(t.data().name||'teacher')+' on '+day+'?\nThe old attendance will be archived in this date record. The teacher can submit again.'))return;reset.disabled=true;try{await updateDoc(doc(db,'teacherAttendance',t.id,'days',day),{['subjects.'+subject]:deleteField(),resetHistory:arrayUnion({subject,record,resetAt:new Date().toISOString(),resetBy:auth.currentUser.email})});alert('Attendance reset. Teacher can refresh and submit again.');$('loadStudentAttendance').click()}catch(e){alert('Reset failed: '+e.message);reset.disabled=false}};box.append(reset);root.append(box)}}if(!root.children.length)root.textContent='No subject-wise student attendance found for this date.'}catch(e){root.textContent='Could not load attendance: '+e.message}};
