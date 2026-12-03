@@ -11,7 +11,7 @@ export function initTeacherReschedules({db, auth, teacherId, teacher, assignment
     if (node) { node.textContent = value; node.style.color = error ? '#9c3030' : '#246846'; }
   };
   const label = (item) => [item.courseName || item.course, item.batch, item.subject].filter(Boolean).join(' · ');
-  const eligible = (item) => item?.course && item?.subject && (!['maktab','childrens-quran-maktab'].includes(item.course) || item.batch);
+  const eligible = (item) => item?.course && item?.subject && (!['maktab','childrens-quran-maktab'].includes(item.course) || item.batch || item.batchesEnabled === false);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;

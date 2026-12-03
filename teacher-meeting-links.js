@@ -13,7 +13,7 @@ export function meetingTargets(assignment){
  }return out
 }
 export function meetingAssignmentOptions(assignments){
- return (Array.isArray(assignments)?assignments:[]).map((a,index)=>({a,index})).filter(({a})=>a&&typeof a.course==='string'&&a.course&&typeof a.subject==='string'&&a.subject&&typeof a.batch==='string'&&(!(a.course==='maktab'||a.course==='childrens-quran-maktab')||a.batch));
+ return (Array.isArray(assignments)?assignments:[]).map((a,index)=>({a,index})).filter(({a})=>a&&typeof a.course==='string'&&a.course&&typeof a.subject==='string'&&a.subject&&typeof a.batch==='string'&&(!(a.course==='maktab'||a.course==='childrens-quran-maktab')||a.batch||a.batchesEnabled===false));
 }
 function field(root,label,tag,attrs={}){const l=node('label',label),x=node(tag);for(const [k,v]of Object.entries(attrs))x[k]=v;l.append(x);root.append(l);return x}
 function card(v,courseName){

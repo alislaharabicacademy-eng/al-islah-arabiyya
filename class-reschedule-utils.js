@@ -6,7 +6,7 @@ export const classDate = date => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 export const classKey = (course, batch, subject) =>
-  String(course || '') + '__' + (['maktab', 'childrens-quran-maktab'].includes(course) ? String(batch || '') + '__' : '') + String(subject || '');
+  String(course || '') + '__' + (batch ? String(batch) + '__' : '') + String(subject || '');
 export const makeupKey = (request, requestId) =>
   classKey(request.course, request.batch, request.subject) + '__makeup__' + String(requestId || '');
 export const isLockedRequest = request => ['pending', 'approved', 'date_change_requested'].includes(request?.status);
@@ -17,7 +17,7 @@ export const isSameClass = (request, assignment) =>
 export function originalAlreadyMarked(subjects, request) {
   if (!request || !subjects) return false;
   const key = classKey(request.course, request.batch, request.subject);
-  return Boolean(subjects[key] || (!['maktab', 'childrens-quran-maktab'].includes(request.course) && subjects[request.subject]));
+  return Boolean(subjects[key] || (!request.batch && !['maktab', 'childrens-quran-maktab'].includes(request.course) && subjects[request.subject]));
 }
 export function findMakeupRecord(subjects, request, requestId) {
   const value = subjects?.[makeupKey(request, requestId)];
