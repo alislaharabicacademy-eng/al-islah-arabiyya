@@ -796,7 +796,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 <p class="section-note">A new official ALIA Student ID is assigned only after Save. Earlier fees and attendance are <strong>not</strong> automatically recreated; record them separately using reliable historical records.</p>
 </fieldset>
 <div class="fields">
-<label>Official Student ID (Auto Generated)<input id="studentOfficialId" readonly placeholder="Automatically assigned after Save Student"></label><label>Student Name *<input id="studentName" required minlength="2" maxlength="120"></label><label>Course *<select id="studentCourse" required><option value="">Select course</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option><option value="maktab">Maktab Students</option></select></label><label>Academic Stage<input id="studentAcademicStage" readonly placeholder="Automatic from verified stage"><small>New Muballiga admissions begin in Year 1. Year 2 is a verified promotion. Aalima requires a separate admission-fee payment and approval.</small></label><label id="legacyStudyYearWrap" hidden>Verify Existing Student's Muballiga Year *<select id="legacyStudyYear"><option value="">Choose verified stage</option><option value="1">Muballiga 1st Year</option><option value="2">Muballiga 2nd Year</option></select><small>Legacy records without a saved year must be checked against previous academic records before saving. Never guess.</small></label><label id="studentBatchWrap" class="hidden">Maktab Batch <select id="studentBatch"><option value="">Choose batch</option></select></label><label>Parent / Guardian Name *<input id="studentGuardian" required minlength="2" maxlength="120"></label>
+<label>Official Student ID (Auto Generated)<input id="studentOfficialId" readonly placeholder="Automatically assigned after Save Student"></label><label>Student Name *<input id="studentName" required minlength="2" maxlength="120"></label><label>Course *<select id="studentCourse" required><option value="">Select course</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option><option value="maktab">Maktab Students</option></select></label><label id="studentBatchWrap" class="hidden">Batch * <select id="studentBatch"><option value="">Choose batch</option></select></label><label>Academic Stage<input id="studentAcademicStage" readonly placeholder="Automatic from verified stage"><small>New Muballiga admissions begin in Year 1. Year 2 is a verified promotion. Aalima requires a separate admission-fee payment and approval.</small></label><label id="legacyStudyYearWrap" hidden>Verify Existing Student's Muballiga Year *<select id="legacyStudyYear"><option value="">Choose verified stage</option><option value="1">Muballiga 1st Year</option><option value="2">Muballiga 2nd Year</option></select><small>Legacy records without a saved year must be checked against previous academic records before saving. Never guess.</small></label><label>Parent / Guardian Name *<input id="studentGuardian" required minlength="2" maxlength="120"></label>
 <label>Date of Birth * (needed for secure Student Login)<input id="studentDob" type="date" required></label>
 <label>Parent / Student Contact Number *<input id="studentPhone" type="tel" required minlength="7" maxlength="25" pattern="[0-9+() .-]{7,25}"></label>
 <label>Contact Email (not automatically approved for login)<input id="studentEmail" type="email" maxlength="200" placeholder="guardian@example.com"></label>
@@ -1448,9 +1448,13 @@ function updateHistoricIntakeVisibility(){
  $('existingStudentRecordsVerified').required=historic;
 }
 const isMaktabCourse=course=>['maktab','childrens-quran-maktab'].includes(courseKey(course));
+const isTajweedGirlsCourse=course=>/^tajwee(?:d|th)forgirls$/.test(
+ String(courseKey(course)||'').toLowerCase().replace(/[^a-z]/g,'')
+);
+const usesStudentBatches=course=>isMaktabCourse(course)||isTajweedGirlsCourse(course);
 const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
  // Keep legacy non-Maktab records untouched: blank batch is the existing Batch 1.
- const displayStudentBatch=(course,batch)=>String(batch||'').trim()||(isMaktabCourse(course)?'Unassigned Batch':'Batch 1');
+ const displayStudentBatch=(course,batch)=>String(batch||'').trim()||(usesStudentBatches(course)?'Unassigned Batch':'Batch 1');
  const storedStudentBatch=(course,batch)=>!isMaktabCourse(course)&&batch==='Batch 1'?'':batch;
  function makeBatchPicker(course,current){
   const select=document.createElement('select');
@@ -1481,7 +1485,15 @@ const batchOptions=Array.from({length:30},(_,i)=>'Batch '+(i+1));
    if(access.exists())transaction.update(accessRef,{additionalEnrollments:next.map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}))});
   });
  }
-for(const label of batchOptions)$('studentBatch').add(new Option(label,label));
+function populateStudentBatch(course,selected=''){
+ const select=$('studentBatch');
+ select.replaceChildren(new Option('Choose batch',''));
+ if(!usesStudentBatches(course))return;
+ const labels=isTajweedGirlsCourse(course)?batchOptions.slice(0,5):batchOptions;
+ for(const label of labels)select.add(new Option(label,label));
+ if(selected&&!labels.includes(selected))select.add(new Option(selected,selected));
+ select.value=selected;
+}
 function updateStudentBatchVisibility(){
  const selected=$('studentCourse').value,original=$('studentId').dataset.course||'';
  const year=Number($('studentId').dataset.year||0);
@@ -1494,13 +1506,16 @@ function updateStudentBatchVisibility(){
     'Muballiga · '+(original==='muballigha'&&year===2?'2nd Year':'1st Year')):
   selected==='alima'?(isHistoricEnrollment()?'Existing Aalima · 3rd Year (historical verification required)':
    'Aalima · 3rd Year (private approval only)'):'Not part of the Muballiga pathway';
- const maktab=isMaktabCourse($('studentCourse').value);
+ const maktab=usesStudentBatches(selected);
  $('studentBatchWrap').classList.toggle('hidden',!maktab);
  $('studentBatch').required=maktab;
- if(!maktab)$('studentBatch').value='';
+ populateStudentBatch(selected,$('studentBatch').value);
  updateHistoricIntakeVisibility();
 }
-$('studentCourse').addEventListener('change',updateStudentBatchVisibility);
+$('studentCourse').addEventListener('change',()=>{
+ $('studentBatch').value='';
+ updateStudentBatchVisibility();
+});
 updateStudentBatchVisibility();
 async function syncOfficialCodeToExamResults(studentId,officialCode){
  if(!validOfficialStudentId(officialCode))return;
@@ -1530,7 +1545,7 @@ for(const kind of ['teacher','student']){
   const reviewedRequestId=kind==='student'&&isHistoricEnrollment()?selectedExistingSubmissionId:null;
   for(const field of schemas[plural])data[field.toLowerCase()]=$(kind+field).value.trim();
   if(kind==='student'){
-   data.batch=isMaktabCourse(data.course)?data.batch:'';
+   data.batch=usesStudentBatches(data.course)?data.batch:'';
    if(!data.examid)data.examid=crypto.randomUUID();
    const level=$('studentEducationLevel').value;
    if(level&&!['school','college','not-studying'].includes(level)){
@@ -1715,7 +1730,7 @@ function openExistingSubmission(requestId,data,recovery=false){
  for(const [id,field] of Object.entries(map))$(id).value=String(data[field]||'');
  $('studentCourse').value=isArabicPronunciation(data.course)?(arabicPronunciationCourseId()||String(data.course||'')):String(data.course||'');
  updateStudentBatchVisibility();
- if(isMaktabCourse(data.course))$('studentBatch').value=String(data.batch||'');
+ if(usesStudentBatches(data.course))populateStudentBatch(data.course,String(data.batch||''));
  if(data.course==='muballigha')$('existingMuballighaYear').value=String(data.courseYear||'');
  $('existingStudentEnrollmentDate').value=String(data.joiningDate||'');
  $('studentReference').value='ESR-'+requestId.slice(0,12).toUpperCase();
@@ -1758,7 +1773,9 @@ function openStudentEdit(id,data,proposed=null){
  }
  $('studentInstitutionName').value=String(data.institutionName||'');
  $('studentId').dataset.course=data.course||'';$('studentId').dataset.year=[1,2].includes(Number(data.courseYear))?String(data.courseYear):'0';
- updateStudentBatchVisibility();photoLoad('student',data.photoData);
+ updateStudentBatchVisibility();
+ if(usesStudentBatches(data.course))populateStudentBatch(data.course,String(data.batch||''));
+ photoLoad('student',data.photoData);
  if(proposed){
   const editable={Name:'studentName',Guardian:'studentGuardian',Dob:'studentDob',Phone:'studentPhone',Email:'studentEmail',Address:'studentAddress',Course:'studentCourse'};
   for(const [field,control] of Object.entries(editable)){
@@ -1836,7 +1853,7 @@ if(kind==='students'){
  try{const access=await getDocs(collection(db,'studentAccess'));for(const record of access.docs)accessByStudent.set(record.id,record.data())}
  catch(err){console.warn('Student Account badges unavailable:',err.code||err.message)}
 }
-if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(isMaktabCourse(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1;const extra=verifiedArabicEnrollment(s,courseNames);if(extra){const extraKey=directoryCourseName(studentDirectoryCourseKey(extra.course));counts[extraKey]=(counts[extraKey]||0)+1}}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
+if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(usesStudentBatches(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1;const extra=verifiedArabicEnrollment(s,courseNames);if(extra){const extraKey=directoryCourseName(studentDirectoryCourseKey(extra.course));counts[extraKey]=(counts[extraKey]||0)+1}}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
 if(kind==='students'){
  const selected=$('studentFilter').value;
  const pending=snap.docs.flatMap(d=>(Array.isArray(d.data().additionalEnrollments)?d.data().additionalEnrollments:[]).filter(e=>e.state==='Pending activation'&&(selected==='all'||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(selected))).map(e=>({d,e})));
