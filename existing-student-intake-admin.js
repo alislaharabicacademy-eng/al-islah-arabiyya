@@ -119,7 +119,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
  const pageState=Object.fromEntries(Object.entries(pageConfig).map(([id,config])=>[
   id,{...config,selectedCourse:null}
  ]));
- let cachedRequests=[],cachedCourseNames=new Map(),cachedCourseIds=[];
+ let cachedRequests=[],cachedCourseNames=new Map(),cachedCourseIds=[],cachedOfficial=[];
  const pageDom=(page,suffix)=>$(page.prefix+suffix);
  const groupCourse=course=>pronunciationGroupKey(course,cachedCourseNames);
  function fullCourseLabel(course){
@@ -127,6 +127,23 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
   return String(cachedCourseNames.get(course)||academyCourseLabel(
    String(course||'Unassigned').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   )||'Unassigned');
+ }
+ function approvedLink(item){
+  const {row,data}=item;
+  const linked=cachedOfficial.filter(x=>(data.studentId&&x.id===data.studentId)||x.data.existingStudentRequestId===row.id);
+  if(linked.length!==1){
+   const byCode=data.studentCode?cachedOfficial.filter(x=>x.data.studentCode===data.studentCode):[];
+   if(linked.length===0&&byCode.length===1)return {status:'Review student ID link',student:byCode[0]};
+   return {status:linked.length>1||byCode.length>1?'Conflicting student links':'No verified official student record'};
+  }
+  const student=linked[0],record=student.data;
+  if(data.studentCode&&record.studentCode&&data.studentCode!==record.studentCode)return {status:'Student ID mismatch — review',student};
+  if(groupCourse(record.course)!==groupCourse(data.course)){
+   const extra=(Array.isArray(record.additionalEnrollments)?record.additionalEnrollments:[]).find(e=>groupCourse(e.course)===groupCourse(data.course));
+   return {status:extra?'Additional course: '+String(extra.state||'Not verified'):'Official student is in another course',student};
+  }
+  const inactive=['inactive','archived','completed','withdrawn','rejected','deleted','suspended'].includes(String(record.state||'').toLowerCase())||record.recordStatus==='archived';
+  return {status:inactive?'Linked — not active':'Linked — active in this course',student,active:!inactive};
  }
  function rowsForPage(page){
   return cachedRequests.filter(item=>page.bucket==='pending'
@@ -166,6 +183,10 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
   if(syncError)card.append(label('⚠ Approval sync error',syncError));
   if(data.status==='Approved'){
    card.append(label('Issued Student ID',data.studentCode||'See linked official student record'));
+   const audit=approvedLink(item);
+   card.append(label('Enrollment verification',audit.status));
+   if(audit.student)card.append(label('Current official course',fullCourseLabel(audit.student.data.course)+(audit.student.data.batch?' · '+audit.student.data.batch:'')),label('Current official Student ID',audit.student.data.studentCode||'Not assigned'));
+   if(!audit.active)card.append(label('Action','Review the existing student record and original register before making any changes. Do not create a duplicate student.'));
   }else if(data.status==='Rejected'||data.status==='Duplicate'){
    if(data.status==='Duplicate')
     card.append(label('Linked Student ID',data.studentCode||data.studentId||'Check official record'));
@@ -238,6 +259,11 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
    name.textContent='📚 '+fullCourseLabel(course);
    const number=document.createElement('span');number.className='intake-course-count';
    number.textContent=matches.length+' '+page.label.toLowerCase()+' form'+(matches.length===1?'':'s');
+   if(page.bucket==='approved'&&matches.length){
+    const audits=matches.map(approvedLink),active=new Set(audits.filter(x=>x.active).map(x=>x.student.id)).size;
+    const review=audits.filter(x=>!x.active).length;
+    number.textContent+=' · '+active+' verified active linked student'+(active===1?'':'s')+(review?' · '+review+' form(s) need review':'');
+   }
    const hint=document.createElement('span');hint.className='intake-course-hint';
    hint.textContent='Tap to view '+page.label.toLowerCase()+' registrations →';
    tile.append(name,number,hint);
@@ -274,7 +300,7 @@ export function initExistingStudentIntakeAdmin({db,auth,onReview}){
     d.id,academyCourseLabel(d.data().name)
    ]));
    const courses=new Set([...cachedCourseNames.keys()].map(groupCourse));
-   const official=studentSnap.docs.map(d=>({id:d.id,data:d.data()}));
+   const official=studentSnap.docs.map(d=>({id:d.id,data:d.data()}));cachedOfficial=official;
    cachedRequests=[];
    const sorted=snap.docs.sort((a,b)=>
     (b.data().submittedAt?.toMillis?.()||0)-(a.data().submittedAt?.toMillis?.()||0));
