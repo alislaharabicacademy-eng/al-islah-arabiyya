@@ -949,7 +949,7 @@ const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
  const courseExamAdmin=initExamSessionAdmin({db,auth,onPublication:()=>examAdmin.load(),onPromotion:syncAllTeacherRosters});
  const studentAccounts=initStudentAccountAdmin({db});
  const studentProfileRequests=initStudentProfileRequests({db,auth,onLoadIntoEditor:openStudentEdit});
- const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission});
+ const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery});
  const competitionAdmin=initCompetitionCertificateAdmin({db});
  const siteSettingsAdmin=initSiteSettingsAdmin({db,auth});
   const principalCeremonyAccess=initPrincipalCeremonyAccess({db,auth});
@@ -1557,8 +1557,8 @@ for(const kind of ['teacher','student']){
      // Backfill existing Academy students without inventing admissions or fees.
      if(reviewedRequestId){
       const pending=await getDoc(doc(db,'existingStudentRequests',reviewedRequestId));
-      if(!pending.exists()||pending.data().status!=='Pending Review')
-       throw Error('This submitted registration is no longer pending. Refresh the Admin review list.');
+      if(!pending.exists()||!(pending.data().status==='Pending Review'||(pending.data().status==='Approved'&&!pending.data().studentId&&!pending.data().studentCode)))
+       throw Error('This form is already linked or no longer eligible for recovery. Refresh the Admin review list.');
      }
      const existing=await getDocs(collection(db,'students'));
      if(reviewedRequestId){
@@ -1604,6 +1604,7 @@ for(const kind of ['teacher','student']){
         :1
       :data.course==='alima'?3:0;
     }
+    if(isArabicPronunciation(data.course)&&!previous.exists()){const canonical=arabicPronunciationCourseId();if(!canonical)throw Error('No published Arabic Pronunciation course found. Check Course Management.');data.course=canonical;}
     if(data.course==='muballigha'&&![1,2].includes(data.courseYear))
      throw Error('Verify the legacy student year (1st or 2nd) against actual academic records before saving.');
     data.photoData=photoToSave('student');
@@ -1685,10 +1686,23 @@ function showStudentEditor(mode='new'){
 }
 $('studentNewButton').onclick=()=>{studentEditorMode='new';resetRecord('student');showStudentEditor('new')};
 $('studentExistingButton').onclick=()=>{studentEditorMode='existing';resetRecord('student');showStudentEditor('existing')};
-function openExistingSubmission(requestId,data){
+async function openApprovedRecovery(requestId,data){
+ if(!active||!auth.currentUser)throw Error('Admin sign-in required.');
+ const fresh=await getDoc(doc(db,'existingStudentRequests',requestId));
+ if(!fresh.exists()||fresh.data().status!=='Approved')throw Error('Approved form changed. Refresh the list.');
+ const request=fresh.data();
+ // A previously issued ALIA ID must be recovered from its original record/backup,
+ // not replaced by a new ID or a new Firestore document.
+ if(request.studentCode||request.studentId)throw Error('An official ID was previously linked. Restore the original record from backup or verify its existing link; a new ID must not be issued.');
+ const records=await getDocs(collection(db,'students'));
+ if(records.docs.some(d=>d.data().existingStudentRequestId===requestId)||findDuplicateAcademyStudent(records.docs.map(d=>({id:d.id,data:d.data()})),request))throw Error('An existing student may match. Use Verify & Link Existing Student.');
+ if(!confirm('No official ID or matching record was found. Open this approved form in the existing-student editor? Verify the original register before saving.'))return;
+ openExistingSubmission(requestId,request,true);
+}
+function openExistingSubmission(requestId,data,recovery=false){
  switchTab('students');
  if(!active){$('existingIntakeAdminStatus').textContent='Please sign in as Admin first.';return}
- if(!/^[a-f0-9]{32}$/.test(String(requestId||''))||data?.status!=='Pending Review')return;
+ if(!/^[a-f0-9]{32}$/.test(String(requestId||''))||(!recovery&&data?.status!=='Pending Review')||(recovery&&data?.status!=='Approved'))return;
  studentEditorMode='existing';
  resetRecord('student');
  selectedExistingSubmissionId=requestId;
@@ -1698,7 +1712,7 @@ function openExistingSubmission(requestId,data){
   studentPhone:'phone',studentEmail:'email',studentAddress:'address'
  };
  for(const [id,field] of Object.entries(map))$(id).value=String(data[field]||'');
- $('studentCourse').value=String(data.course||'');
+ $('studentCourse').value=isArabicPronunciation(data.course)?(arabicPronunciationCourseId()||String(data.course||'')):String(data.course||'');
  updateStudentBatchVisibility();
  if(isMaktabCourse(data.course))$('studentBatch').value=String(data.batch||'');
  if(data.course==='muballigha')$('existingMuballighaYear').value=String(data.courseYear||'');
