@@ -186,3 +186,21 @@ test('Arabic Pronunciation historical approved forms render under one tile',asyn
  for(let i=0;i<6;i++)assert.match(visibleText(ui.get('existingIntakeApprovedStudents')),new RegExp('Test Student '+i));
  assert.equal(firestore.table.existingStudentRequests.filter(x=>x.course==='old-arabic').length,2);
 });
+
+test('approved form totals are not mistaken for active official student totals',async()=>{
+ const firestore=mockFirestore(),ui=renderUI();
+ firestore.table.courses.push({id:'arabic-pronunciation',name:'Arabic Pronunciation'},{id:'old-arabic',name:'Arabic pronunciation'});
+ for(let i=0;i<6;i++){
+  const course=i<2?'arabic-pronunciation':'old-arabic';
+  firestore.table.existingStudentRequests.push({id:'audit-form-'+i,name:'Audit Student '+i,course,status:'Approved',studentCode:'ALIA0020'+i,studentId:'audit-student-'+i,submittedAt:10+i});
+  if(i<2)firestore.table.students.push({id:'audit-student-'+i,name:'Audit Student '+i,course,studentCode:'ALIA0020'+i,state:'Active'});
+ }
+ const {initExistingStudentIntakeAdmin}=await loadModule(firestore);
+ const component=initExistingStudentIntakeAdmin({db:{},auth:{currentUser:{uid:'verified-admin',email:'admin@example.com',emailVerified:true}},onReview:()=>{}});
+ await component.refresh();
+ const tile=findNodes(ui.get('existingIntakeApprovedCourses'),n=>n.tagName==='BUTTON'&&visibleText(n).includes('Arabic Pronunciation'))[0];
+ assert.match(visibleText(tile),/6 approved forms · 2 verified active linked students · 4 form\(s\) need review/);
+ tile.onclick();
+ assert.match(visibleText(ui.get('existingIntakeApprovedStudents')),/No verified official student record/);
+ assert.equal(firestore.updates.filter(x=>x.ref.id.startsWith('audit-form-')).length,0);
+});
