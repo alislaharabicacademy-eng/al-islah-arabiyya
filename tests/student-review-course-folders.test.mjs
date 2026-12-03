@@ -66,7 +66,7 @@ test('Admin UI has SEPARATE Pending and Approved tab pages and preserves officia
  assert.match(admin,/data-tab="studentApproved"/);
  assert.match(admin,/existingIntakeAdmin\.openPage\(tab\)/);
  assert.match(admin,/Official Students — Course-wise Directory/);
- assert.match(admin,/studentGroups\.get\(String\(data\.course/);
+ assert.match(admin,/studentGroups\.get\(studentDirectoryCourseKey\(data\.course\)\)/);
  assert.match(admin,/kind==='students'\?collection\(db,kind\)/);
  assert.match(admin,/💳 Fees \/ Receipt/);
  assert.match(intake,/studentPending:/);
