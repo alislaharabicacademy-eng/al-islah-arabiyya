@@ -45,5 +45,5 @@ export function normaliseAcademyCourseList(rows){
 export function verifiedArabicEnrollment(student,courseNames=new Map()){
  if(!student||['inactive','completed','archived','rejected','withdrawn','deleted','suspended'].includes(String(student.state||'').toLowerCase())||student.recordStatus==='archived')return null;
  if(pronunciationGroupKey(student.course,courseNames)==='arabic-pronunciation')return null;
- return (Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]).find(e=>e.state==='Active'&&e.source==='approved-existing-student-form'&&pronunciationGroupKey(e.course,courseNames)==='arabic-pronunciation')||null;
+ return (Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]).find(e=>e.state==='Active'&&['approved-existing-student-form','admin-activated-additional-course'].includes(e.source)&&pronunciationGroupKey(e.course,courseNames)==='arabic-pronunciation')||null;
 }
