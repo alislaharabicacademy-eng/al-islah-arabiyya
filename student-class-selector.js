@@ -1,8 +1,14 @@
 /* Shared class -> student picker. Grouping uses the saved Academy course,
  * verified study year and batch; class names remain admin-editable. No public
  * students are requested or exposed by this utility. */
-export function classKeyForStudent(record){
- const course=String(record?.courseId||record?.course||'').trim();
+import{pronunciationGroupKey,isArabicPronunciationCourse}from'./academy-course-catalog-core.js';
+function pickerCourse(record,courseLabels=new Map()){
+ const raw=String(record?.courseId||record?.course||'').trim();
+ const label=(courseLabels instanceof Map?courseLabels.get(raw):courseLabels?.[raw])||record?.courseName;
+ return isArabicPronunciationCourse(label)||pronunciationGroupKey(raw)==='arabic-pronunciation'?'arabic-pronunciation':raw;
+}
+export function classKeyForStudent(record,courseLabels=new Map()){
+ const course=pickerCourse(record,courseLabels);
  const stage=course==='muballigha'&&[1,2].includes(Number(record?.courseYear))?Number(record.courseYear)
   :course==='alima'?3:0;
  const batch=String(record?.batch||'').trim();
@@ -15,13 +21,13 @@ export function buildClassFirstGroups(records,{courseLabels=new Map()}={}){
  const groups=new Map();
  for(const record of Array.isArray(records)?records:[]){
   if(!record||!record.id)continue;
-  const course=String(record.courseId||record.course||'').trim();
-  const key=classKeyForStudent(record);
+  const course=pickerCourse(record,courseLabels);
+  const key=classKeyForStudent(record,courseLabels);
   if(!groups.has(key)){
    const year=course==='muballigha'&&[1,2].includes(Number(record.courseYear))?Number(record.courseYear)
     :course==='alima'?3:0;
    const batch=String(record.batch||'').trim();
-   const title=(courseLabels instanceof Map?courseLabels.get(course):courseLabels?.[course])||record.courseName||prettyCourse(course);
+   const title=course==='arabic-pronunciation'?'Arabic Pronunciation':(courseLabels instanceof Map?courseLabels.get(course):courseLabels?.[course])||record.courseName||prettyCourse(course);
    const stage=year?' · Year '+year:course==='muballigha'?' · Year not verified':'';
    const label=String(title).trim()+stage+(batch?' · '+batch:'');
    groups.set(key,{key,course,year,batch,label,records:[]});
