@@ -240,3 +240,23 @@ test('repair adds approved secondary Arabic enrollment once without replacing pr
  assert.equal(student.additionalEnrollments.length,1);assert.equal(verifiedArabicEnrollment(student).course,'arabic-pronounciation');
  await click();assert.equal(student.additionalEnrollments.length,1);
 });
+
+
+test('Maktab legacy label verification only updates matching approved forms, never student records',async()=>{
+ const firestore=mockFirestore(),ui=renderUI();
+ firestore.table.courses.push({id:'childrens-quran-maktab',name:"Children's Quran Maktab"});
+ for(const [i,batch] of [[1,'Batch 2'],[2,'Batch 3']]){
+  const id='maktab-pupil-'+i,studentCode='ALIA0043'+i,name='Test Pupil '+i,dob='2012-01-01';
+  firestore.table.students.push({id,studentCode,name,dob,course:'maktab',batch:'Batch 2',state:'Active',feeLedger:{paid:true}});
+  firestore.table.existingStudentRequests.push({id:'maktab-form-'+i,studentId:id,studentCode,name,dob,course:'childrens-quran-maktab',batch,status:'Approved'});
+ }
+ const {initExistingStudentIntakeAdmin}=await loadModule(firestore);
+ const component=initExistingStudentIntakeAdmin({db:{},auth:{currentUser:{uid:'verified-admin',emailVerified:true}},onReview:()=>{}});
+ await component.refresh();
+ const tile=findNodes(ui.get('existingIntakeApprovedCourses'),n=>n.tagName==='BUTTON'&&visibleText(n).includes("Children's Quran Maktab"))[0];tile.onclick();
+ const verify=findNodes(ui.get('existingIntakeApprovedStudents'),n=>n.tagName==='BUTTON'&&visibleText(n).includes('Verify Matching Maktab Records'))[0];
+ assert.ok(verify);await verify.onclick();
+ assert.equal(firestore.table.existingStudentRequests.find(x=>x.id==='maktab-form-1').maktabLabelVerification.officialCourse,'maktab');
+ assert.equal(firestore.table.existingStudentRequests.find(x=>x.id==='maktab-form-2').maktabLabelVerification,undefined);
+ assert.equal(firestore.updates.filter(x=>x.ref.collection==='students').length,0);
+});
