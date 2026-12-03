@@ -3215,7 +3215,21 @@ async function loadTeacherSubmissions(){
      sync.disabled=false;sync.textContent='↻ Sync Details to Directory';
     }
    };
-   buttons.append(sync);
+   const assign=document.createElement('button');
+   assign.type='button';
+   assign.className='secondary';
+   assign.textContent='Assign Classes & Batches';
+   assign.onclick=async()=>{
+    assign.disabled=true;
+    try{
+     const id='registered_'+d.id;
+     const current=await getDoc(doc(db,'teachers',id));
+     if(!current.exists()||current.data().recordStatus==='archived')throw Error('This teacher is not active in Teacher Directory.');
+     openTeacherEditor({...current.data(),id},card);
+    }catch(error){alert('Could not open teacher assignments: '+error.message)}
+    finally{assign.disabled=false}
+   };
+   buttons.append(assign,sync);
   }
   if(['rejected','archived'].includes(t.reviewStatus))buttons.append(remove);
   card.append(buttons);
@@ -3309,8 +3323,8 @@ $('closeTeacherCatalog').onclick=closeTeacherCatalog;
 $('catalogClass').onchange=showCatalogClass;
 $('saveClassSubjects').onclick=async()=>{const course=$('catalogClass').value,subjects=[...new Set($('catalogSubjects').value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean))];$('catalogStatus').textContent='Saving…';try{await setDoc(doc(db,'classSubjects',course),{subjects});subjectCatalog[course]=subjects;$('catalogResult').textContent='✓ Class subjects saved for '+$('catalogClass').selectedOptions[0].textContent;document.querySelectorAll('.teacher-subject-row').forEach(updateSubjectChoices);closeTeacherCatalog()}catch(e){$('catalogStatus').textContent='Save failed: '+e.message}};
 function updateSubjectChoices(row){const course=row.querySelector('.subject-class').value,subject=row.querySelector('.subject-choice'),previous=subject.value;subject.replaceChildren();subject.add(new Option('Select subject',''));for(const name of subjectCatalog[course]||[])subject.add(new Option(name,name));if(previous&&!subjectCatalog[course]?.includes(previous))subject.add(new Option(previous+' (previous assignment)',previous));subject.value=previous}
-function addTeacherSubjectRow(value='',assignedClass='',assignedBatch='',assignedTiming='',assignedKitab=''){const root=$('teacherSubjectRows'),row=document.createElement('div');row.className='teacher-subject-row';const course=document.createElement('select');course.className='subject-class';course.setAttribute('aria-label','Assigned class');course.add(new Option('Select class',''));for(const option of $('studentCourse').options)if(option.value)course.add(new Option(option.textContent,option.value));course.value=assignedClass;const subject=document.createElement('select');subject.className='subject-choice';subject.setAttribute('aria-label','Subject');subject.add(new Option('Select subject',''));if(value)subject.add(new Option(value,value));subject.value=value;course.onchange=()=>{subject.value='';updateSubjectChoices(row);updateAssignmentBatch(row)};const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove';remove.onclick=()=>row.remove();const batch=document.createElement('select');batch.className='subject-batch';batch.setAttribute('aria-label','Assigned batch');populateBatchPicker(batch,assignedClass,assignedBatch.trim());const timing=document.createElement('input');timing.className='subject-timing';timing.placeholder='Timing (e.g. 8:00 PM – 9:00 PM)';timing.value=assignedTiming;const kitab=document.createElement('input');kitab.className='subject-kitab';kitab.maxLength=140;kitab.placeholder='Kitab / Book taught (optional)';kitab.value=assignedKitab;for(const [el,label] of [[course,'Class'],[subject,'Subject'],[kitab,'Kitab / Book'],[batch,'Batch'],[timing,'Timing']]){const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='display:flex;flex-direction:column;gap:5px;min-width:135px;flex:1';wrap.append(el);row.append(wrap)}row.append(remove);row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:end';root.append(row);updateSubjectChoices(row);updateAssignmentBatch(row)}
-function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=usesCourseBatches(row.querySelector('.subject-class').value);wrap.classList.toggle('hidden',!maktab);batch.required=maktab;populateBatchPicker(batch,row.querySelector('.subject-class').value,maktab?batch.value:'')}
+function addTeacherSubjectRow(value='',assignedClass='',assignedBatch='',assignedTiming='',assignedKitab=''){const root=$('teacherSubjectRows'),row=document.createElement('div');row.className='teacher-subject-row';const course=document.createElement('select');course.className='subject-class';course.setAttribute('aria-label','Assigned class');course.add(new Option('Select class',''));for(const option of $('studentCourse').options)if(option.value)course.add(new Option(option.textContent,option.value));course.value=assignedClass;const subject=document.createElement('select');subject.className='subject-choice';subject.setAttribute('aria-label','Subject');subject.add(new Option('Select subject',''));if(value)subject.add(new Option(value,value));subject.value=value;course.onchange=()=>{subject.value='';batch.value='';updateSubjectChoices(row);updateAssignmentBatch(row)};const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove';remove.onclick=()=>row.remove();const batch=document.createElement('select');batch.className='subject-batch';batch.setAttribute('aria-label','Assigned batch');populateBatchPicker(batch,assignedClass,assignedBatch.trim());const timing=document.createElement('input');timing.className='subject-timing';timing.placeholder='Timing (e.g. 8:00 PM – 9:00 PM)';timing.value=assignedTiming;const kitab=document.createElement('input');kitab.className='subject-kitab';kitab.maxLength=140;kitab.placeholder='Kitab / Book taught (optional)';kitab.value=assignedKitab;for(const [el,label] of [[course,'Class'],[batch,'Batch'],[subject,'Subject'],[kitab,'Kitab / Book'],[timing,'Timing']]){const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='display:flex;flex-direction:column;gap:5px;min-width:135px;flex:1';wrap.append(el);row.append(wrap)}row.append(remove);row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:end';root.append(row);updateSubjectChoices(row);updateAssignmentBatch(row)}
+function updateAssignmentBatch(row){const batch=row.querySelector('.subject-batch'),wrap=batch.closest('label'),maktab=usesCourseBatches(row.querySelector('.subject-class').value);wrap.style.display=maktab?'flex':'none';batch.required=maktab;populateBatchPicker(batch,row.querySelector('.subject-class').value,maktab?batch.value:'')}
 function setTeacherSubjects(value,assignments=[]){
  $('teacherSubjectRows').replaceChildren();
  if(Array.isArray(assignments)&&assignments.length){
@@ -3356,6 +3370,7 @@ function openTeacherEditor(teacher,card){
  card.append(host);
  card.classList.add('editingTeacherCard');
  host.hidden=false;
+ $('teacherSubjectRows').closest('details').open=true;
  requestAnimationFrame(()=>host.scrollIntoView({behavior:'smooth',block:'nearest'}));
 }
 $('teacherClear').onclick=resetTeacher;
