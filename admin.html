@@ -153,7 +153,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 .teacher-salary-table th.num,.teacher-salary-table td.num{text-align:right}
 .teacher-salary-report-note{font-size:12px;color:#63786a;margin:13px 0;line-height:1.6}
 @media(max-width:720px){.teacher-salary-register{padding:12px}.teacher-salary-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-salary-register .fields{grid-template-columns:1fr}}
-</style><style id="teacher-management-mode-style">.teacher-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}.teacher-mode-switch button{min-height:65px;border-radius:13px;font-weight:800}.teacher-mode-switch button.secondary{background:#eef3eb;color:#1d5039;border:1px solid #c6d5c8}#teacherProfileMode[hidden],#teacherManagementMode[hidden]{display:none!important}@media(max-width:500px){.teacher-mode-switch{grid-template-columns:1fr}}</style><style id="teacher-inline-editor-style">
+</style><style>#overview-class-counts details.overview-tile[open]{grid-column:1/-1}#overview-class-counts summary{cursor:pointer}#overview-class-counts .overview-tile>details{margin-top:10px}#overview-class-counts ul{padding-left:20px;color:#173b2b}</style><style id="teacher-management-mode-style">.teacher-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}.teacher-mode-switch button{min-height:65px;border-radius:13px;font-weight:800}.teacher-mode-switch button.secondary{background:#eef3eb;color:#1d5039;border:1px solid #c6d5c8}#teacherProfileMode[hidden],#teacherManagementMode[hidden]{display:none!important}@media(max-width:500px){.teacher-mode-switch{grid-template-columns:1fr}}</style><style id="teacher-inline-editor-style">
 #teacherEditorHost[hidden],#teacherEditorMount[hidden]{display:none!important}
 #teacherEditorHost:not([hidden]){display:block;background:#f7faf6;border:1px solid #cbb77e;border-radius:17px;padding:18px 16px;margin-top:18px;box-shadow:0 8px 24px rgba(14,51,32,.08)}
 #teacherEditorHost .teacher-edit-section{margin:12px 0;border:1px solid #d7e5d9;background:#fff;border-radius:13px;padding:14px}
@@ -931,7 +931,7 @@ import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app
 import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendEmailVerification,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,runTransaction,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{mountLearningAdmin}from'./academy-learning.js?v=100-live-course';
-import{initAcademyNotices}from'./academy-notices-admin.js';
+import{initAcademyNotices}from'./academy-notices-admin.js?v=course-batch-directory';
 import{initExamAdmin}from'./exam-admin.js';
 import{initExamSessionAdmin}from'./exam-session-admin.js';
 import{directoryPatchFromApprovedRegistration,registrationPatchFromDirectoryChanges}from'./teacher-admin-sync.js';
@@ -982,7 +982,7 @@ $('passwordLoginForm').onsubmit=async e=>{e.preventDefault();const address=$('ad
 $('linkPasswordForm').onsubmit=async e=>{e.preventDefault();const user=auth.currentUser;if(!user||!active||!user.email){$('linkPasswordStatus').textContent='Please sign in with an authorized Google admin account first.';return}const p=$('linkPassword').value;if(p!==$('confirmLinkPassword').value){$('linkPasswordStatus').textContent='Passwords do not match.';return}if(p.length<12){$('linkPasswordStatus').textContent='Use at least 12 characters.';return}const btn=$('linkPasswordButton');btn.disabled=true;$('linkPasswordStatus').textContent='Linking password securely…';try{await linkWithCredential(user,EmailAuthProvider.credential(user.email,p));$('linkPasswordStatus').textContent='✓ Password login enabled for this account. You can now sign in on another device.';$('linkPassword').value='';$('confirmLinkPassword').value='';$('linkPasswordForm').classList.add('hidden')}catch(err){$('linkPasswordStatus').textContent=err.code==='auth/provider-already-linked'?'Password login is already linked. Use the password login form.':err.code==='auth/requires-recent-login'?'Please sign out and sign in with Google again, then retry.':err.code==='auth/email-already-in-use'?'This email is already used by another Firebase account. Do not create a duplicate; contact support to resolve.':'Unable to link password: '+err.message}finally{btn.disabled=false}};
 $('signOut').onclick=()=>signOut(auth);
 let active=false;
- const notices=initAcademyNotices({db,allow:()=>active,courseKey,courseYearOf});
+ const notices=initAcademyNotices({db,allow:()=>active,courseKey,courseYearOf,usesCourseBatches:course=>usesCourseBatches(course)});
  const learningAdmin=mountLearningAdmin({db,root:$('learningAdmin'),allow:()=>active,courseKey,onBackup:()=>{switchTab('teachers');$('showTeacherManagement').click();requestAnimationFrame(()=>$('adminDataBackup').scrollIntoView({behavior:'smooth',block:'start'}))}});
 onAuthStateChanged(auth,async user=>{
   // Server rules separately enforce access to all academy data.
@@ -1574,7 +1574,7 @@ function appendAdditionalCourseActivation(section,studentId,request){
  button.onclick=async()=>{
   if(usesCourseBatches(request.course)&&!batch.value){status.textContent='Choose the batch before activating.';return}
   button.disabled=true;status.textContent='Activating course and updating attendance rosters…';
-  try{await activateAdditionalArabicCourse(studentId,request,batch.value);await renderRecords('students')}
+  try{await activateAdditionalArabicCourse(studentId,request,batch.value);await renderRecords('students');await notices.refresh()}
   catch(error){status.textContent='Could not finish activation: '+error.message;button.disabled=false}
  };
  section.append(button,status);
@@ -1969,7 +1969,10 @@ if(kind==='students'){
  try{const access=await getDocs(collection(db,'studentAccess'));for(const record of access.docs)accessByStudent.set(record.id,record.data())}
  catch(err){console.warn('Student Account badges unavailable:',err.code||err.message)}
 }
-if(kind==='students'){$('studentFilterCount').textContent=rows.length+' students';const counts={};for(const d of snap.docs){const s=d.data(),key=directoryCourseName(studentDirectoryCourseKey(s.course))+(usesCourseBatches(s.course)?' · '+(s.batch||'Unassigned Batch'):'');counts[key]=(counts[key]||0)+1;const extra=verifiedArabicEnrollment(s,courseNames);if(extra){const extraKey=directoryCourseName(studentDirectoryCourseKey(extra.course));counts[extraKey]=(counts[extraKey]||0)+1}}$('studentBatchSummary').textContent='Batch-wise student totals: '+(Object.entries(counts).map(([key,n])=>key+': '+n).join(' | ')||'No students yet')}
+if(kind==='students'){
+ $('studentFilterCount').textContent=rows.length+' students';
+ $('studentBatchSummary').textContent='';
+}
 if(kind==='students'){
  const selected=$('studentFilter').value;
  const pending=snap.docs.flatMap(d=>(Array.isArray(d.data().additionalEnrollments)?d.data().additionalEnrollments:[]).filter(e=>e.state==='Pending activation'&&(selected==='all'||studentDirectoryCourseKey(e.course)===studentDirectoryCourseKey(selected))).map(e=>({d,e})));
@@ -1978,18 +1981,42 @@ if(kind==='students'){
 if(!rows.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='No '+(kind==='students'?'active primary students for this course':'records')+' yet.';list.append(empty);return}
 const studentGroups=new Map();
 if(kind==='students'){
- const counts=new Map();
+ const classes=new Map();
+ const selected=$('studentFilter').value;
  for(const row of rows){
-  for(const key of directoryKeys(row.data())){if($('studentFilter').value!=='all'&&key!==studentDirectoryCourseKey($('studentFilter').value))continue;counts.set(key,(counts.get(key)||0)+1);}
+  const student=row.data(),extra=verifiedArabicEnrollment(student,courseNames);
+  for(const enrollment of [student,extra].filter(Boolean)){
+   const key=studentDirectoryCourseKey(enrollment.course);
+   if(selected!=='all'&&key!==studentDirectoryCourseKey(selected))continue;
+   const group=classes.get(key)||{count:0,batches:new Map()};
+   group.count++;
+   const batch=usesCourseBatches(enrollment.course)?String(enrollment.batch||'').trim():'';
+   group.batches.set(batch,(group.batches.get(batch)||0)+1);
+   classes.set(key,group);
+  }
  }
- for(const [key,count] of [...counts].sort((a,b)=>
-  directoryCourseName(a[0]).localeCompare(directoryCourseName(b[0])))){
+ for(const [key,{count,batches}] of [...classes].sort(([a],[b])=>directoryCourseName(a).localeCompare(directoryCourseName(b)))){
   const group=document.createElement('details');group.className='record';
-  group.style.cssText='border:1px solid #cadacf;border-radius:12px;padding:14px;margin:12px 0';
   const summary=document.createElement('summary');summary.style.cssText='font-weight:850;cursor:pointer';
-  summary.textContent='📚 '+directoryCourseName(key)+' · '+count+' approved/enrolled student'+(count===1?'':'s');
-  group.append(summary);list.append(group);studentGroups.set(key,group);
+  const batchCount=[...batches.keys()].filter(Boolean).length;
+  summary.textContent='📚 '+directoryCourseName(key)+' · '+count+' student'+(count===1?'':'s')+
+   (batchCount?' · '+batchCount+' batch'+(batchCount===1?'':'es'):'');
+  group.append(summary);list.append(group);
+  const containers=new Map();
+  if(!batchCount)containers.set('',group);
+  else for(const [batch,members] of [...batches].sort(([a],[b])=>!a?1:!b?-1:a.localeCompare(b,undefined,{numeric:true}))){
+   const details=document.createElement('details');details.className='record';
+   const title=document.createElement('summary');
+   title.textContent=(batch||'Unassigned batch')+' · '+members+' student'+(members===1?'':'s');
+   details.append(title);group.append(details);containers.set(batch,details);
+  }
+  studentGroups.set(key,containers);
  }
+}
+function studentBatchGroup(enrollment){
+ const group=studentGroups.get(studentDirectoryCourseKey(enrollment.course));
+ const batch=usesCourseBatches(enrollment.course)?String(enrollment.batch||'').trim():'';
+ return group?.get(batch)||group?.get('');
 }
 rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.className='record';el.innerHTML='<strong>'+safe(data.name)+'</strong>'+(kind==='students'?'<br><span class="official-student-id-badge'+(validOfficialStudentId(data.studentCode)?'':' pending')+'">'+(validOfficialStudentId(data.studentCode)?safe(data.studentCode):'ALIA ID not assigned yet')+'</span>':'')+schemas[kind].filter(f=>f!=='Name'&&f!=='ExamId'&&(f!=='Batch'||usesCourseBatches(data.course))).map(f=>'<p><small>'+safe(f)+':</small> '+safe(data[f.toLowerCase()])+'</p>').join('')+'<button class="secondary" type="button">Edit</button><button type="button">Delete</button>'+(kind==='students'?'<button type="button" data-fees="1">💳 Fees / Receipt</button>':'');if(kind==='students'){
  if(data.educationLevel){
@@ -2154,10 +2181,10 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
   const summary=document.createElement('summary');summary.style.cssText='font-weight:750;cursor:pointer';
   summary.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
   studentFolder.append(summary,el);
-  if(studentGroups.has(studentDirectoryCourseKey(data.course)))studentGroups.get(studentDirectoryCourseKey(data.course)).append(studentFolder);
+  studentBatchGroup(data)?.append(studentFolder);
   const verifiedExtra=verifiedArabicEnrollment(data,courseNames);
   if(verifiedExtra){
-   const group=studentGroups.get(studentDirectoryCourseKey(verifiedExtra.course));
+   const group=studentBatchGroup(verifiedExtra);
    if(group){
     const secondary=document.createElement('div');secondary.className='record';
     const name=document.createElement('strong');name.textContent='👤 '+String(data.name||'Student')+' · '+String(data.studentCode||'ALIA ID pending');
@@ -2170,7 +2197,7 @@ rows.forEach(d=>{const data=d.data(),el=document.createElement('div');el.classNa
      withdraw.onclick=async()=>{
       if(!confirm('Remove only the extra Arabic Pronunciation enrollment for '+String(data.name||'this student')+'? Their Maktab enrollment and Student ID will be kept.'))return;
       withdraw.disabled=true;
-      try{await endLegacyArabicEnrollment(d.id,verifiedExtra.course);await renderRecords('students')}
+      try{await endLegacyArabicEnrollment(d.id,verifiedExtra.course);await renderRecords('students');await notices.refresh()}
       catch(error){alert('Could not remove this enrollment: '+error.message);withdraw.disabled=false}
      };
      secondary.append(withdraw);
