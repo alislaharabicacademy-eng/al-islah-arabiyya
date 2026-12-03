@@ -32,9 +32,9 @@ export function initAcademyNotices({db,allow,courseKey,courseYearOf,usesCourseBa
    const card=elem('details','');card.className='overview-tile';
    const summary=elem('summary','');
    const count=[...entry.batches.keys()].filter(Boolean).length;
-   summary.append(elem('strong',entry.title),elem('b',String(entry.students.size)),
-    elem('small',entry.students.size===1?'student':'students'));
-   if(count)summary.append(elem('small',count+' batch'+(count===1?'':'es')));
+   summary.append(elem('strong',entry.title),
+    elem('b',entry.students.size+(entry.students.size===1?' Student':' Students')));
+   if(count)summary.append(elem('small',count+(count===1?' Batch':' Batches')));
    card.append(summary);
    const studentsList=members=>{
     const list=elem('ul','');
