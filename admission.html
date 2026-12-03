@@ -84,8 +84,9 @@ let db=null;try{const config=await fetch('firebase-config.json').then(r=>r.json(
 window.saveAdmissionToDashboard=async p=>{if(!db)throw Error('Firestore unavailable');const record={reference:p.reference_number,studentName:p.student_name,guardianName:p.guardian_name,age:String(p.age),phone:p.phone,email:p.email,course:p.course,address:p.address,dob:p.dob,additionalFields:p.additional_fields,message:p.message,submittedAt:serverTimestamp(),status:'New'};await setDoc(doc(db,'applications',p.reference_number),record)};
 </script><script type="module">
 import{initializeApp,getApps}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import{getFirestore,doc,getDoc,collection,query,where,getDocs}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import{getFirestore,doc,getDoc}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{publicAdmissionCourses,publicAdmissionLabel}from'./admission-course-utils.js';
+import{fetchPublishedAcademyCourses}from'./academy-course-catalog.js';
 (async()=>{
 try{
  const cfg=await fetch('firebase-config.json',{cache:'no-store'}).then(r=>r.json());
@@ -105,16 +106,7 @@ try{
    if(snap.exists()&&Array.isArray(snap.data().admissionFormCourses)){data=snap.data();break}
   }catch(e){console.warn('Legacy course admission settings unavailable:',courseId,e.code||e.message)}
  }
- // A saved Admin list is authoritative. Do not merge hard-coded selections
- // or all Firestore course documents into it: this caused duplicate Tajweed
- // options and made courses removed by Admin reappear after refresh.
- let publishedCourses=[];
- if(!Array.isArray(data?.admissionFormCourses)){
-  try{
-   const published=await getDocs(query(collection(getFirestore(app),'courses'),where('published','==',true)));
-   published.forEach(d=>{const title=String(d.data().name||'').trim();if(title)publishedCourses.push(title)});
-  }catch(e){console.warn('Published Academy course fallback unavailable:',e.code||e.message)}
- }
+ const publishedCourses=await fetchPublishedAcademyCourses(getFirestore(app));
  const fields=data?.admissionFormFields;
  if(Array.isArray(fields)){
  const holder=document.getElementById('customAdmissionFields');
@@ -141,14 +133,11 @@ try{
  }
  }
  const select=document.getElementById('course');
- const names=Array.isArray(data?.admissionFormCourses)
-  ?data.admissionFormCourses
-  :publishedCourses.length?publishedCourses:['Muallama','Muballigha','Boys Hifz Class'];
- const courses=publicAdmissionCourses(names);
+ const courses=publicAdmissionCourses(publishedCourses.map(course=>course.name)).filter(name=>name!=='Other enquiry');
  select.replaceChildren(new Option('Choose a course',''));
  for(const name of courses)select.add(new Option(publicAdmissionLabel(name),name));
  select.disabled=false;
- document.getElementById('courseLoadStatus').textContent='Available courses are managed in Admin → Admissions → Admission Form Settings.';
+ document.getElementById('courseLoadStatus').textContent='Available courses are pulled from Academy Course Management.';
  const requested=new URLSearchParams(location.search).get('course');
  if(requested){
   const normalized=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
