@@ -353,8 +353,8 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
 <div id="editor" class="card hidden"><section class="section" id="passwordSetupPanel"><h3>🔑 Set up Admin Password Login</h3><p class="section-note">While signed in with Google, securely link a password to this same Firebase admin account. Do not share your password with anyone.</p><form id="linkPasswordForm"><label>New password<input id="linkPassword" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters"></label><label>Confirm new password<input id="confirmLinkPassword" type="password" autocomplete="new-password" minlength="12" required></label><button id="linkPasswordButton" type="submit">Enable Password Login</button></form><p id="linkPasswordStatus" class="status" role="status"></p></section><div class="toolbar"><div><strong>Academy Administrator</strong><p id="signedIn"></p></div><button class="secondary" id="signOut">Sign out</button></div>
 <div id="tab-academic" class="tabpage hidden"><h2>📅 Academic Year — One-Place Update</h2><p class="muted">Change the year here once. It updates the public homepage and admission page automatically. The year is stored in academy course records, without changing existing course details.</p><div class="section"><label>Admission / Academic Year <select id="academicYearSelect"><option value="2026–2027">2026–2027</option><option value="2027–2028">2027–2028</option><option value="2028–2029">2028–2029</option><option value="2029–2030">2029–2030</option><option value="2030–2031">2030–2031</option><option value="2031–2032">2031–2032</option></select></label><p class="section-note">Current selected year: <strong id="academicYearCurrent">2026–2027</strong></p><button type="button" id="saveAcademicYear">Save Academic Year Across Website</button><p id="academicYearStatus" class="status" role="status"></p></div></div><div id="tab-admissionSettings" class="tabpage hidden"><h2>📝 Admission Form Settings</h2><p class="muted">Customize field labels, visibility and required status. Add new questions and choose which courses appear on the admission form.</p><div class="section"><h3>Form Fields</h3><div id="admissionFieldEditor"></div><button type="button" id="addAdmissionField">＋ Add New Field</button><p class="section-note">Student name and contact number remain mandatory for application processing. Aadhaar details are optional.</p></div><div class="section"><h3>Available Admission Courses — The Official List</h3>
 <p class="section-note">This is the single list shown on the public Admission Form. Remove unwanted courses here, or use Course Management → Hide from Admission. Hiding a course does not delete students, exam results or the course record. Click Save to publish changes.</p>
-<textarea id="admissionCourseList" rows="7" style="width:100%" aria-label="One admission course per line"></textarea>
-<div class="actions"><button type="button" class="secondary" id="cleanAdmissionCourses">🧹 Remove Duplicate Entries</button></div>
+<textarea id="admissionCourseList" rows="7" readonly style="width:100%" aria-label="Published courses available for admission"></textarea>
+
 <div id="admissionCourseRows" aria-live="polite" style="margin:14px 0"></div></div>
 <button type="button" id="saveAdmissionSettings">💾 Save & Publish Admission Form</button><p class="status" id="admissionSettingsStatus"></p></div><div id="tab-settings" class="tabpage hidden">
 <div class="site-settings-panel">
@@ -930,7 +930,7 @@ import{initExamAdmin}from'./exam-admin.js';
 import{initExamSessionAdmin}from'./exam-session-admin.js';
 import{directoryPatchFromApprovedRegistration,registrationPatchFromDirectoryChanges}from'./teacher-admin-sync.js';
 import{syncStudentTeachingDirectory}from'./student-teaching-admin.js?v=102';
-import{uniqueAdmissionCourses,admissionCourseKey,removeAdmissionCourse,isAalimaContinuation,publicAdmissionCourses}from'./admission-course-utils.js';
+import{admissionCourseKey,publicAdmissionCourses}from'./admission-course-utils.js';
 import{validFeeLedger,indiaFeeClock}from'./fee-ledger-utils.js';
 import{initStudentAccountAdmin}from'./student-account-admin.js';
 import{initStudentProfileRequests}from'./student-profile-requests.js';
@@ -946,7 +946,7 @@ import{compressProfilePhoto,photoAvatar,isProfilePhoto}from'./profile-photo.js';
 import{ensureOfficialStudentId,validOfficialStudentId}from'./student-numbering.js';
 import{existingAcademyStudentDetails,findDuplicateAcademyStudent}from'./existing-student-enrollment.js';
 import{academyCourseLabel}from'./academy-course-catalog.js';
-import{verifiedArabicEnrollment}from'./academy-course-catalog-core.js?v=additional-activation';
+import{verifiedArabicEnrollment,normaliseAcademyCourseList}from'./academy-course-catalog-core.js?v=additional-activation';
 import{isVerifiedMasterAdmin}from'./admin-role-status.js';
 import{isVerifiedAcademyAdmin}from'./academy-admin-access.js';
 import{initExistingStudentIntakeAdmin}from'./existing-student-intake-admin.js';
@@ -1024,6 +1024,7 @@ onAuthStateChanged(auth,async user=>{
   }
 });
 function isHiddenUnpublishedCourse(id,details){
+ if([id,details?.name].some(value=>/^otherenquir(?:y|ies)$/.test(String(value||'').toLowerCase().replace(/[^a-z]/g,''))))return true;
  if(details?.published===true)return false;
  const quranTilawath=value=>/^qurantilawat(?:h)?$/.test(String(value||'').toLowerCase().replace(/[^a-z]/g,''));
  return [id,details?.name].some(value=>arabicPronunciationIdentity(value)||quranTilawath(value));
@@ -1085,16 +1086,7 @@ function renderCourseList(){
   info.append(heading,state);
   const actions=document.createElement('div');actions.style.cssText='display:flex;gap:9px;flex-wrap:wrap';
   const edit=document.createElement('button');edit.type='button';edit.textContent='✏ Edit Details';edit.onclick=()=>openCourseEditor(id);
-  const listed=admissionNamesFromEditor().some(n=>admissionCourseKey(n)===admissionCourseKey(name));
-  const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary';
-  toggle.textContent=isAalimaContinuation(name)?'🔒 Aalima · Admin Only':listed?'✕ Hide from Admission':'＋ Show on Admission Form';toggle.disabled=isAalimaContinuation(name);
-  toggle.onclick=async()=>{
-   if(listed&&!confirm('Remove '+name+' from the public Admission Form? Student records and course details are kept.'))return;
-   toggle.disabled=true;
-   try{await setCourseAdmissionVisibility(name,!listed);$('courseListStatus').textContent='✓ Updated the live Admission Form list.'}
-   catch(err){$('courseListStatus').textContent='Admission listing failed: '+err.message;toggle.disabled=false}
-  };
-  actions.append(edit,toggle);item.append(info,actions);list.append(item);
+  actions.append(edit);item.append(info,actions);list.append(item);
  });
  $('courseListStatus').textContent=entries.length+' courses available. Click Edit Details to make changes.';
 }
@@ -1174,7 +1166,6 @@ const admissionDefaults=[
 {id:'notes',label:'Message / Preferred Timings',type:'textarea',required:false,visible:true}
 ];
 let admissionFields=admissionDefaults.map(x=>({...x}));
-const defaultAdmissionCourses=['Muallama','Muballigha','Boys Hifz Class',"Children's Qur'an Maktab",'Tajweed for Girls','Other enquiry'];
 function renderAdmissionEditor(){
  const box=$('admissionFieldEditor');box.replaceChildren();
  admissionFields.forEach((field,i)=>{
@@ -1189,38 +1180,15 @@ function renderAdmissionEditor(){
 }
 $('addAdmissionField').onclick=()=>{admissionFields.push({id:'custom_'+Date.now(),label:'New Question',type:'text',visible:true,required:false});renderAdmissionEditor()};
 function admissionNamesFromEditor(){
- return publicAdmissionCourses($('admissionCourseList').value.split('\n'));
+ return publicAdmissionCourses(normaliseAcademyCourseList(
+  [...courseRegistry].map(([id,data])=>({id,data}))
+ ).map(course=>course.name)).filter(name=>name!=='Other enquiry');
 }
 function renderAdmissionCourseRows(){
- const root=$('admissionCourseRows');root.replaceChildren();
- const raw=$('admissionCourseList').value.split('\n').filter(x=>x.trim());
- const list=admissionNamesFromEditor();
- for(const name of list){
-  if(admissionCourseKey(name)==='otherenquiry')continue;
-  const row=document.createElement('div');row.className='record';
-  row.style.cssText='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:9px;padding:8px 13px;margin:5px 0';
-  const text=document.createElement('strong');text.textContent=name;
-  const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='✕ Remove from Admission';
-  remove.onclick=()=>{
-   if(!confirm('Hide '+name+' from the public Admission Form? This does NOT delete enrolled students or the course itself. Press Save & Publish to apply.'))return;
-   $('admissionCourseList').value=removeAdmissionCourse($('admissionCourseList').value.split('\n'),name).join('\n');
-   renderAdmissionCourseRows();$('admissionSettingsStatus').textContent='Course hidden in this editor. Click Save & Publish to update the website.';
-  };
-  row.append(text,remove);root.append(row);
- }
- const count=raw.length-list.length;
- const info=document.createElement('p');info.className='section-note';
- info.textContent=(list.length-1)+' admission course(s).'+(count>0?' '+count+' repeated or legacy entry/entries can be cleaned.':'');
- root.prepend(info);
+ const names=admissionNamesFromEditor(),root=$('admissionCourseRows');
+ $('admissionCourseList').value=names.join('\n');
+ root.textContent=names.length+' courses open to new admissions in Course Management.';
 }
-$('admissionCourseList').addEventListener('input',renderAdmissionCourseRows);
-$('cleanAdmissionCourses').onclick=()=>{
- const prior=$('admissionCourseList').value;
- const clean=admissionNamesFromEditor();
- $('admissionCourseList').value=clean.join('\n');
- renderAdmissionCourseRows();
- $('admissionSettingsStatus').textContent=prior===$('admissionCourseList').value?'✓ No duplicate course names found.':'✓ Duplicate/legacy names removed in this editor. Click Save & Publish to apply.';
-};
 async function loadAdmissionSettings(){
  try{
   const config=await getDoc(doc(db,'courses','admission-form-config'));
@@ -1233,13 +1201,7 @@ async function loadAdmissionSettings(){
   const addressIndex=admissionFields.findIndex(f=>f.id==='address');
   if(addressIndex<0)admissionFields.push({...fixedAddress});
   else admissionFields[addressIndex]={...fixedAddress};
-  // Never merge back every published/default course; it reintroduced courses
-  // already removed by Admin and caused the two Tajweed For Girls options.
-  const raw=Array.isArray(data.admissionFormCourses)?data.admissionFormCourses:defaultAdmissionCourses;
-  $('admissionCourseList').value=publicAdmissionCourses(raw).join('\n');
   renderAdmissionCourseRows();renderAdmissionEditor();renderCourseList();
-  if(Array.isArray(data.admissionFormCourses)&&raw.length!==publicAdmissionCourses(raw).length)
-   $('admissionSettingsStatus').textContent='Duplicates were hidden in the editor. Click Save & Publish to clean the actual saved list.';
  }catch(e){$('admissionSettingsStatus').textContent='Load failed: '+e.message}
 }
 async function publishAdmissionSettings(){
@@ -1248,7 +1210,7 @@ async function publishAdmissionSettings(){
   : {...f,label:String(f.label||'').trim().slice(0,100)});
  if(fields.some(f=>!f.label))throw Error('Every admission field needs a label');
  const courses=admissionNamesFromEditor();
- if(courses.length<2)throw Error('Add at least one Academy course besides Other enquiry.');
+ if(!courses.length)throw Error('Publish at least one course that accepts new admissions.');
  const batch=writeBatch(db);
  // Published public document is readable even when Muallama itself is unpublished.
  batch.set(doc(db,'courses','admission-form-config'),{
@@ -1270,30 +1232,10 @@ $('saveAdmissionSettings').onclick=async()=>{
  const btn=$('saveAdmissionSettings');btn.disabled=true;$('admissionSettingsStatus').textContent='Publishing approved admission course list…';
  try{
   const courses=await publishAdmissionSettings();
-  $('admissionSettingsStatus').textContent='✓ Published '+(courses.length-1)+' unique courses. Refresh the public Admission Form to see exactly this list (plus Other enquiry).';
+  $('admissionSettingsStatus').textContent='✓ Saved admission settings for '+courses.length+' courses.';
  }catch(e){$('admissionSettingsStatus').textContent='Save failed: '+e.message}
  finally{btn.disabled=false}
 };
-async function setCourseAdmissionVisibility(name,visible){
- const config=await getDoc(doc(db,'courses','admission-form-config'));
- const snap=config.exists()?config:await getDoc(doc(db,'courses','muallama'));
- const original=snap.exists()?snap.data():{};
- const names=uniqueAdmissionCourses(Array.isArray(original.admissionFormCourses)?original.admissionFormCourses:defaultAdmissionCourses,{otherEnquiry:false});
- if(visible&&isAalimaContinuation(name))throw Error('Aalima is admin-only paid continuation after Muballiga Year 2.');
- const key=admissionCourseKey(name);
- const next=visible?publicAdmissionCourses([...names,name]):publicAdmissionCourses(names.filter(n=>admissionCourseKey(n)!==key));
- if(next.length<2)throw Error('Cannot remove the final Academy course.');
- const batch=writeBatch(db);
- batch.set(doc(db,'courses','admission-form-config'),{
-  published:true,admissionFormCourses:next,
-  admissionFormFields:Array.isArray(original.admissionFormFields)?original.admissionFormFields:admissionDefaults,
-  updatedAt:serverTimestamp()
- },{merge:true});
- for(const id of ['muallama','muballigha','alima','boys-hifz'])batch.set(doc(db,'courses',id),{admissionFormCourses:next},{merge:true});
- await batch.commit();
- $('admissionCourseList').value=next.join('\n');renderAdmissionCourseRows();renderCourseList();
- $('admissionSettingsStatus').textContent=visible?'✓ Course added to published admissions.':'✓ Course hidden from published admissions. Existing student and course records were not deleted.';
-}
 $('openHiringSettings').onclick=()=>{if(!active)return;switchTab('settings');setTimeout(()=>$('hiringSettings').scrollIntoView({behavior:'smooth',block:'start'}),180)};
 
 $('openHomepageWinnersPanel').onclick=()=>{switchTab('exams');setTimeout(()=>$('homepageWinnersPanel').scrollIntoView({behavior:'smooth',block:'start'}),200)};
@@ -1357,8 +1299,7 @@ $('createCourse').onclick=async()=>{
   const publishedSettings=await getDoc(admissionRef);
   const legacySettings=publishedSettings.exists()?null:await getDoc(doc(db,'courses','muallama'));
   const prior=publishedSettings.exists()?publishedSettings.data():(legacySettings?.exists()?legacySettings.data():{});
-  const current=Array.isArray(prior.admissionFormCourses)?prior.admissionFormCourses:defaultAdmissionCourses;
-  const updated=publicAdmissionCourses([...current,name]);
+  const updated=publicAdmissionCourses([...admissionNamesFromEditor(),name]).filter(course=>course!=='Other enquiry');
   const batch=writeBatch(db);
   batch.set(doc(db,'courses',id),{
    name,published:true,kitabs:[],duration:'',description:'',eligibility:'',
@@ -1371,7 +1312,7 @@ $('createCourse').onclick=async()=>{
    updatedAt:serverTimestamp()
   },{merge:true});
   await batch.commit();
-  registerCourseOption(id,{name});
+  registerCourseOption(id,{name,published:true});
   courseRegistry.set(id,{name,published:true});
   $('admissionCourseList').value=updated.join('\n');
   renderAdmissionCourseRows();
@@ -1970,7 +1911,7 @@ if(kind==='students'){
  }catch(err){console.warn('Course labels unavailable:',err.code||err.message)}
  const filter=$('studentFilter');
  for(const row of snap.docs){
-  for(const key of directoryKeys(row.data()))if(!isHiddenUnpublishedCourse(key,courseRegistry.get(key))&&![...filter.options].some(o=>o.value===key))
+  for(const key of directoryKeys(row.data()))if(courseRegistry.has(key)&&!isHiddenUnpublishedCourse(key,courseRegistry.get(key))&&![...filter.options].some(o=>o.value===key))
    filter.add(new Option(directoryCourseName(key),key));
  }
  dedupePronunciationStudentFilter();
