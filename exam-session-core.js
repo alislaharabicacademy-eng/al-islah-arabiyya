@@ -4,8 +4,14 @@ export const cohortKey=(course,year,batch)=>JSON.stringify([String(course||''),N
 export const academicStage=student=>student?.course==='muballigha'?([1,2].includes(Number(student.courseYear))?Number(student.courseYear):0):student?.course==='alima'?3:0;
 export function makeExamCohorts(students,courseNames=new Map()){
  const groups=new Map();
- for(const st of students||[]){
-  if(!st?.id||!st.course||!ELIGIBLE_STATES.has(String(st.state||'Active').toLowerCase()))continue;
+ for(const original of students||[]){
+  if(!original?.id||!original.course||original.recordStatus==='archived'||!ELIGIBLE_STATES.has(String(original.state||'Active').toLowerCase()))continue;
+  const memberships=[original],seen=new Set([original.course]);
+  for(const entry of Array.isArray(original.additionalEnrollments)?original.additionalEnrollments:[]){
+   if(entry?.state!=='Active'||!entry.course||seen.has(entry.course))continue;
+   seen.add(entry.course);memberships.push({...original,course:entry.course,courseYear:entry.courseYear,batch:entry.batch,state:'Active'});
+  }
+  for(const st of memberships){
   const year=academicStage(st),batch=String(st.batch||'');
   if(st.course==='muballigha'&&!year)throw Error('Verify Muballigha Year 1 or Year 2 for '+String(st.name||st.id)+' in Student Details before creating the exam.');
   const key=cohortKey(st.course,year,batch);
@@ -15,6 +21,7 @@ export function makeExamCohorts(students,courseNames=new Map()){
   });
   const g=groups.get(key);
   if(!g.studentIds.includes(st.id))g.studentIds.push(st.id);
+  }
  }
  return [...groups.values()].map(g=>({...g,studentIds:g.studentIds.sort()}))
   .sort((a,b)=>a.courseName.localeCompare(b.courseName)||a.courseYear-b.courseYear||a.batch.localeCompare(b.batch));
