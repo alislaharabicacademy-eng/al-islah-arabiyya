@@ -712,7 +712,7 @@ service cloud.firestore {
           && record.subject is string
           && record.originalDate is string
           && key == record.course + '__'
-            + ((record.course == 'maktab' || record.course == 'childrens-quran-maktab')
+            + ((record.batch != '')
               ? record.batch + '__' : '')
             + record.subject + '__makeup__' + record.rescheduleRequestId
           && exists(/databases/$(database)/documents/classRescheduleRequests/$(teacherId)/requests/$(record.rescheduleRequestId))
