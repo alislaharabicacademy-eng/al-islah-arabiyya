@@ -78,7 +78,7 @@ footer{text-align:center;color:#667b6b;font-size:12px;padding:30px}
 <label id="yearField" hidden>Current Muballiga Year *<select name="courseYear" id="courseYear">
 <option value="">Choose your current year</option><option value="1">1st Year</option><option value="2">2nd Year</option>
 </select></label>
-<label id="batchField" hidden>Maktab Batch *<select name="batch" id="batch"><option value="">Choose batch</option></select></label>
+<label id="batchField" hidden>Course Batch *<select name="batch" id="batch"><option value="">Choose batch</option></select></label>
 <div class="full"><h2 class="subheading">🏠 Residential Address — all 5 fields required</h2><div class="grid">
 <label>Door Number *<input name="doorNumber" id="doorNumber" required maxlength="30" autocomplete="address-line1" placeholder="Example: 12/3"></label>
 <label>Address Line 1 *<input name="addressLine1" id="addressLine1" required maxlength="120" placeholder="Street / Road / Building"></label>
@@ -125,10 +125,11 @@ import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app
 import{getFirestore,doc,getDoc,setDoc,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{compressProfilePhoto,isProfilePhoto}from'./profile-photo.js';
 import{fetchPublishedAcademyCourses}from'./academy-course-catalog.js';
+import{courseBatchSettings,courseBatchOptions,validCourseBatch}from'./academy-course-catalog-core.js';
 const $=id=>document.getElementById(id);
 AcademyStudentAddress.attach($('existingStudentForm'));
 const key=new URLSearchParams(location.search).get('key');
-let db=null,photoData='',ready=false;
+let db=null,photoData='',ready=false;const batchCatalog=new Map();
 const nowIndia=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
 function error(message){
  $('loading').hidden=false;
@@ -139,12 +140,15 @@ function error(message){
 function syncCourse(){
  const course=$('course').value;
  $('yearField').hidden=course!=='muballigha';$('courseYear').required=course==='muballigha';
- const maktab=['maktab','childrens-quran-maktab'].includes(course);
- $('batchField').hidden=!maktab;$('batch').required=maktab;
+ const enabled=Boolean(course)&&courseBatchSettings(course,batchCatalog.get(course)||{}).enabled;
+ const select=$('batch'),previous=select.value;
+ select.replaceChildren(new Option('Choose batch',''));
+ if(enabled)for(const batch of courseBatchOptions(course,batchCatalog.get(course)||{}))select.add(new Option(batch,batch));
+ if([...select.options].some(o=>o.value===previous))select.value=previous;
+ $('batchField').hidden=!enabled;select.required=enabled;
  if(course!=='muballigha')$('courseYear').value='';
- if(!maktab)$('batch').value='';
 }
-$('course').addEventListener('change',syncCourse);
+$('course').addEventListener('change',()=>{$('batch').value='';syncCourse()});
 for(let i=1;i<=12;i++)$('schoolStandard').add(new Option(i+(i%10===1&&i!==11?'st':i%10===2&&i!==12?'nd':i%10===3&&i!==13?'rd':'th')+' Standard',String(i)));
 function syncEducation(){
  const level=document.querySelector('input[name="educationLevel"]:checked')?.value||'';
@@ -170,12 +174,13 @@ async function loadAcademyCourses(){
   throw Error('No published Academy courses found. Ask Admin to publish courses under Course Management.');
  }
  select.replaceChildren(new Option('Choose current Academy course',''));
+ await Promise.all(courses.map(async course=>{const record=await getDoc(doc(db,'courses',course.id));if(record.exists())batchCatalog.set(course.id,record.data())}));
  for(const course of courses)select.add(new Option(course.name,course.id));
  select.disabled=false;
  note.textContent='✓ '+courses.length+' live course(s) synced from Academy Course Management.';
  syncCourse();
 }
-for(let i=1;i<=30;i++)$('batch').add(new Option('Batch '+i,'Batch '+i));
+
 $('dob').max=nowIndia();$('joiningDate').max=nowIndia();
 $('photo').onchange=async()=>{
  const file=$('photo').files?.[0];
@@ -217,8 +222,7 @@ $('existingStudentForm').onsubmit=async event=>{
  const get=name=>String(form.elements[name]?.value||'').trim();
  const course=get('course'),dob=get('dob'),joiningDate=get('joiningDate');
  const year=course==='muballigha'?Number(get('courseYear')):course==='alima'?3:0;
- const maktab=['maktab','childrens-quran-maktab'].includes(course);
- const batch=maktab?get('batch'):'';
+ const batch=courseBatchSettings(course,batchCatalog.get(course)||{}).enabled?get('batch'):'';
  const educationLevel=get('educationLevel'),schoolStandard=get('schoolStandard');
  const collegeCourse=get('collegeCourse'),collegeYear=get('collegeYear');
  const institutionName=get('institutionName');
@@ -238,7 +242,7 @@ $('existingStudentForm').onsubmit=async event=>{
  if(course==='muballigha'&&![1,2].includes(year)){
   status.textContent='Select the current Muballiga year.';return;
  }
- if(maktab&&!batch){status.textContent='Select the Maktab batch.';return}
+ if(!validCourseBatch(course,batchCatalog.get(course)||{},batch)){status.textContent='Select the course batch.';return}
  const payload={
   name:get('name').slice(0,120),guardian:get('guardian').slice(0,120),
   dob,phone:get('phone').slice(0,25),email:get('email').toLowerCase().slice(0,200),
