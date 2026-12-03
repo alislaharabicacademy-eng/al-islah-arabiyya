@@ -94,3 +94,12 @@ test('Existing manual result publishing and certificate download flows are retai
  assert.match(student,/\bPublished Examination Results\b/);
  assert.match(student,/getDoc\(doc\(db,'examResults',id\)\)/);
 });
+
+test('one ALIA student can enter separate exam cohorts for two active courses',()=>{
+ const students=[{id:'student-one',studentCode:'ALIA00042',course:'maktab',batch:'Batch 5',state:'Active',additionalEnrollments:[{course:'arabic-pronounciation',courseYear:0,batch:'',state:'Active'},{course:'muallama',state:'Pending activation'}]}];
+ const groups=makeExamCohorts(students);
+ assert.equal(groups.length,2);
+ assert.deepEqual(groups.map(g=>g.studentIds),[['student-one'],['student-one']]);
+ assert.ok(groups.some(g=>g.courseId==='maktab'&&g.batch==='Batch 5'));
+ assert.ok(groups.some(g=>g.courseId==='arabic-pronounciation'));
+});
