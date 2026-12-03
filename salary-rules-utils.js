@@ -3,6 +3,9 @@
    Rupee computations use integer paise. All monetary outputs are INR. */
 import {calculateSalarySplits,DEFAULT_SALARY_SPLITS,salaryCourseKey,paiseToRupees} from './salary-split-utils.js';
 
+import {courseFeeContexts} from './fee-ledger-utils.js';
+import {isArabicPronunciationCourse} from './academy-course-catalog-core.js';
+
 const paise=n=>Number.isFinite(Number(n)) && Number(n)>=0 ? Math.round(Number(n)*100):null;
 const asText=v=>String(v??'').trim();
 const norm=v=>asText(v).toLowerCase().replace(/[–—_]/g,'-').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');
@@ -14,6 +17,12 @@ const methods=new Set(['per_student','percentage','fixed_monthly']);
 export function canonicalSalaryCourse(value,courses=[]){
  const key=norm(value);
  if(!key)return '';
+ if(isArabicPronunciationCourse(value)||courses.some(c=>norm(c.id)===key&&isArabicPronunciationCourse(c.name))){
+  const matches=courses.filter(c=>isArabicPronunciationCourse(c.id)||isArabicPronunciationCourse(c.name));
+  const published=matches.filter(c=>c.published===true);
+  if(published.length===1)return norm(published[0].id);
+  return matches.find(c=>norm(c.id)===key)?key:'arabic-pronunciation';
+ }
  const legacy=salaryCourseKey(value);
  if(legacy)return legacy;
  if(key==='aalima'||key==='alima'||key.startsWith('aalima-')||key.startsWith('alima-'))return 'alima';
@@ -150,11 +159,18 @@ export function calculateConfigurableSalarySplits({students=[],teachers=[],cours
  if(!validMonth(month))throw Error('Choose a valid YYYY-MM month.');
  const allPolicies=policies.filter(p=>p&&validId(p.courseId)&&Array.isArray(p.revisions))
   .map(p=>({...p,id:asText(p.id)||policyDocumentId(p.courseId,p.batch||'')}));
- const customStudents=new Map(),legacyStudents=[];
- for(const s of students){
+ const customStudents=new Map(),legacyStudents=[],unconfigured=[],historical=[];
+ const expanded=students.flatMap(s=>{
+  if(!isActiveStudent(s))return [s];
+  return [s,...courseFeeContexts(s).slice(1).map(e=>({...s,course:e.course,batch:e.batch,courseYear:e.courseYear,state:e.state,feeLedger:e.ledger,secondarySalaryAccount:true}))];
+ });
+ for(const s of expanded){
   if(!isActiveStudent(s)){legacyStudents.push(s);continue}
   const chosen=pickPolicy(s,courses,allPolicies,month);
-  if(!chosen){legacyStudents.push(s);continue;}
+  if(!chosen){
+   if(s.secondarySalaryAccount&&!salaryCourseKey(s.course)){unconfigured.push(s);continue}
+   legacyStudents.push(s);continue;
+  }
   const key=chosen.policy.id;
   if(!customStudents.has(key))customStudents.set(key,{...chosen,students:[]});
   customStudents.get(key).students.push(s);
@@ -169,6 +185,12 @@ export function calculateConfigurableSalarySplits({students=[],teachers=[],cours
  const report=calculateSalarySplits({students:legacyStudents,teachers,courses,month});
  report.totals.salaryFromReceipts=report.totals.teacherPayable;
  report.totals.fixedCommitment=0;
+ for(const s of students){
+  for(const prior of Array.isArray(s.courseFeeHistory)?s.courseFeeHistory:[]){
+   const amount=paidAmount({feeLedger:prior.ledger},month);
+   if(amount!==null&&amount>0)historical.push({course:prior.course,amount});
+  }
+ }
  const totals=report.totals,teacherMap=new Map(report.teachers.map(t=>[t.id,t]));
  for(const x of customStudents.values()){
   const {group,teachers:ruleTeachers}=computedCustomGroup({...x,month,courses});
@@ -189,6 +211,15 @@ export function calculateConfigurableSalarySplits({students=[],teachers=[],cours
    if(!record.groups.includes(group.label))record.groups.push(group.label);
   }
  }
+ const unconfiguredTotal=unconfigured.reduce((n,s)=>n+(paidAmount(s,month)||0),0);
+ const historicalTotal=historical.reduce((n,s)=>n+s.amount,0);
+ totals.unconfiguredSecondaryReceipts=money(unconfiguredTotal);
+ totals.historicalReceiptsForReview=money(historicalTotal);
+ totals.otherCourseStudents+=unconfigured.length;
+ totals.collected=Number((totals.collected+money(unconfiguredTotal+historicalTotal)).toFixed(2));
+ totals.unallocated=Number((totals.unallocated+money(unconfiguredTotal+historicalTotal)).toFixed(2));
+ if(unconfigured.length)report.warnings.push(unconfigured.length+' additional enrollment(s) lack a salary rule; received fees are held unallocated.');
+ if(historical.length)report.warnings.push('Completed-course receipts require historical teacher-allocation verification; not assigned to current teachers.');
  report.groups.sort((a,b)=>a.label.localeCompare(b.label));
  report.teachers=[...teacherMap.values()].sort((a,b)=>a.name.localeCompare(b.name));
  report.hasFixed=report.groups.some(g=>g.method==='fixed_monthly');

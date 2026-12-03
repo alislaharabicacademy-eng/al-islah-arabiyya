@@ -3,9 +3,9 @@ import{courseYearOf}from'./academic-pathway.js';
 import{doc,getDoc,setDoc,collection,getDocs,query,where}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{normalizeStudentCode,validateStudentDOB,makeStudentDobVerifier}from'./student-dob-verifier.js';
 import{isProfilePhoto}from'./profile-photo.js';
-import{validFeeLedger}from'./fee-ledger-utils.js';
+import{validFeeLedger,courseFeeContexts,publicCourseFeeHistory}from'./fee-ledger-utils.js';
 import{teachingSnapshotForStudent}from'./student-teaching-admin.js?v=102';
-function publicAdditionalEnrollments(student){return (Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]).map(({course,batch,joiningDate,courseYear,state})=>({course,batch,joiningDate,courseYear,state}));}
+function publicAdditionalEnrollments(student){return (Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]).map(e=>({course:String(e.course||''),batch:String(e.batch||''),joiningDate:String(e.joiningDate||''),courseYear:Number(e.courseYear)||0,state:String(e.state||'Pending activation')}));}
 
 export function initStudentAccountAdmin({db}){
  const $=id=>document.getElementById(id);
@@ -37,8 +37,14 @@ export function initStudentAccountAdmin({db}){
    const courseId=String(student.course||'').trim();
    if(courseId){const course=await getDoc(doc(db,'courses',courseId));if(course.exists())monthlyFee=Math.max(0,Number(course.data().monthlyFee)||0)}
   }catch(err){console.warn('Monthly fee not available:',err.code||err.message)}
+  const contexts=courseFeeContexts(student);
+  const additionalCourseFeeAccounts=await Promise.all(contexts.slice(1).map(async e=>{
+   let monthlyRate=null;
+   try{const c=await getDoc(doc(db,'courses',e.course));if(c.exists())monthlyRate=Math.max(0,Number(c.data().monthlyFee)||0)}catch{}
+   return {...e,monthlyRate};
+  }));
   return {feeLedger:validFeeLedger(student.feeLedger),feeMonthlyRate:monthlyFee,
-   feeEnrollmentDate:String(student.approvedAt||student.enrollmentDate||student.admittedAt||'').slice(0,24)};
+   feeEnrollmentDate:contexts[0].enrolledAt.slice(0,24),additionalCourseFeeAccounts,courseFeeHistory:publicCourseFeeHistory(student),aalimaAdmissionFee:student.aalimaAdmissionFee?{amount:Number(student.aalimaAdmissionFee.amount)||0,paidOn:String(student.aalimaAdmissionFee.paidOn||''),reference:String(student.aalimaAdmissionFee.reference||'')}:null};
  }
  function msg(value){status.textContent=value}
  function emailValue(){
@@ -131,5 +137,5 @@ export function initStudentAccountAdmin({db}){
  $('studentAccountSave').addEventListener('click',()=>save(false));
  $('studentAccountDisable').addEventListener('click',()=>save(true));
  $('studentAccountClose').addEventListener('click',close);
- return {open,close,syncStudent};
+ return {open,close,syncStudent,feeSnapshot};
 }

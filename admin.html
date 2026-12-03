@@ -907,7 +907,7 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
    <div class="monthly-report-footer"><span>☪</span> Faith · Learning · Excellence</div>
   </div>
  </div>
-</details><section class="section" id="studentFeesPanel"><h3>💳 Student Monthly Fee Ledger · 12 Months</h3><p class="section-note">Select a student using “Fees / Receipt” in the list. Monthly fee is taken from Course Details. Mark paid only after receiving payment.</p><div class="fields"><label>Selected Student<input id="feeStudentName" readonly placeholder="Select a student below"></label><label>Fee Year<select id="feeYear"></select></label></div><div id="feeSummary" class="stats" style="margin:15px 0"></div><div id="feeMonths"></div><p id="feeStatus" class="status" role="status"></p><div class="actions"><button type="button" class="secondary" id="syncStudentFeeAccounts">🔄 Sync Fee History to Student Logins</button></div><p id="feeSyncStatus" class="section-note" aria-live="polite">Existing fee records can be published privately to approved student/guardian accounts using this button. Never share fee details publicly.</p></section></div><div id="tab-applications" class="tabpage hidden"><h3>New Student Applications</h3><div class="filterbar"><label for="applicationFilter">📩 Filter Applications by Course</label><select id="applicationFilter"><option value="all">All Courses</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option></select><span id="applicationFilterCount" class="badge">Loading…</span></div><p class="section-note">Applications submitted from the admission form will appear here after Firestore submission is configured.</p><button id="refreshApplications">↻ Refresh Applications</button><p id="applicationStatus" role="status"></p><div class="stats"><span class="stat" id="applicationCount">Applications: —</span></div><div id="applicationList"></div></div></div></main><footer>© Madrasa Al Islahul Arabiya · Secure Course Management</footer><script src="./course-eligibility.js"></script><script src="./course-curriculum.js"></script><script type="module">
+</details><section class="section" id="studentFeesPanel"><h3>💳 Student Monthly Fee Ledger · 12 Months</h3><p class="section-note">Select a student using “Fees / Receipt” in the list. Monthly fee is taken from Course Details. Mark paid only after receiving payment.</p><div class="fields"><label>Selected Student<input id="feeStudentName" readonly placeholder="Select a student below"></label><label>Course / Fee Account<select id="feeCourseAccount" aria-label="Course fee account"></select></label><label>Fee Year<select id="feeYear"></select></label></div><div id="feeSummary" class="stats" style="margin:15px 0"></div><div id="feeMonths"></div><p id="feeStatus" class="status" role="status"></p><div class="actions"><button type="button" class="secondary" id="syncStudentFeeAccounts">🔄 Sync Fee History to Student Logins</button></div><p id="feeSyncStatus" class="section-note" aria-live="polite">Existing fee records can be published privately to approved student/guardian accounts using this button. Never share fee details publicly.</p></section></div><div id="tab-applications" class="tabpage hidden"><h3>New Student Applications</h3><div class="filterbar"><label for="applicationFilter">📩 Filter Applications by Course</label><select id="applicationFilter"><option value="all">All Courses</option><option value="muallama">Muallama</option><option value="muballigha">Muballigha</option><option value="alima">Alima</option><option value="boys-hifz">Boys Hifz Class</option></select><span id="applicationFilterCount" class="badge">Loading…</span></div><p class="section-note">Applications submitted from the admission form will appear here after Firestore submission is configured.</p><button id="refreshApplications">↻ Refresh Applications</button><p id="applicationStatus" role="status"></p><div class="stats"><span class="stat" id="applicationCount">Applications: —</span></div><div id="applicationList"></div></div></div></main><footer>© Madrasa Al Islahul Arabiya · Secure Course Management</footer><script src="./course-eligibility.js"></script><script src="./course-curriculum.js"></script><script type="module">
 import{initializeApp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import{getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendEmailVerification,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import{getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,deleteField,arrayUnion,query,limit,where,documentId,writeBatch,runTransaction,FieldPath,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
@@ -918,7 +918,7 @@ import{initExamSessionAdmin}from'./exam-session-admin.js';
 import{directoryPatchFromApprovedRegistration,registrationPatchFromDirectoryChanges}from'./teacher-admin-sync.js';
 import{syncStudentTeachingDirectory}from'./student-teaching-admin.js?v=102';
 import{uniqueAdmissionCourses,admissionCourseKey,removeAdmissionCourse,isAalimaContinuation,publicAdmissionCourses}from'./admission-course-utils.js';
-import{validFeeLedger,indiaFeeClock}from'./fee-ledger-utils.js';
+import{validFeeLedger,indiaFeeClock,courseFeeContexts,publicCourseFeeHistory,allRecordedPayments}from'./fee-ledger-utils.js';
 import{initStudentAccountAdmin}from'./student-account-admin.js';
 import{initStudentProfileRequests}from'./student-profile-requests.js';
 import{maybePromoteStudent,enrollAalimaYear3,courseYearOf}from'./student-promotion.js';
@@ -933,7 +933,7 @@ import{compressProfilePhoto,photoAvatar,isProfilePhoto}from'./profile-photo.js';
 import{ensureOfficialStudentId,validOfficialStudentId}from'./student-numbering.js';
 import{existingAcademyStudentDetails,findDuplicateAcademyStudent}from'./existing-student-enrollment.js';
 import{academyCourseLabel}from'./academy-course-catalog.js';
-import{verifiedArabicEnrollment}from'./academy-course-catalog-core.js';
+import{verifiedArabicEnrollment,matchesTeachingAssignment}from'./academy-course-catalog-core.js';
 import{isVerifiedMasterAdmin}from'./admin-role-status.js';
 import{isVerifiedAcademyAdmin}from'./academy-admin-access.js';
 import{initExistingStudentIntakeAdmin}from'./existing-student-intake-admin.js';
@@ -950,7 +950,7 @@ const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
  const courseExamAdmin=initExamSessionAdmin({db,auth,onPublication:()=>examAdmin.load(),onPromotion:syncAllTeacherRosters});
  const studentAccounts=initStudentAccountAdmin({db});
  const studentProfileRequests=initStudentProfileRequests({db,auth,onLoadIntoEditor:openStudentEdit});
- const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery,onEnrollmentSync:async()=>{await renderRecords('students');await notices.refresh()}});
+ const existingIntakeAdmin=initExistingStudentIntakeAdmin({db,auth,onReview:openExistingSubmission,onRecoverApproved:openApprovedRecovery,onEnrollmentSync:async()=>{await renderRecords('students');await notices.refresh();const [records,grants]=await Promise.all([getDocs(collection(db,'students')),getDocs(collection(db,'studentAccess'))]);const approved=new Set(grants.docs.filter(d=>d.data().enabled===true).map(d=>d.id));for(const d of records.docs.filter(d=>approved.has(d.id)))await studentAccounts.syncStudent(d.id,d.data());await syncAllTeacherRosters()}});
  const competitionAdmin=initCompetitionCertificateAdmin({db});
  const siteSettingsAdmin=initSiteSettingsAdmin({db,auth});
   const principalCeremonyAccess=initPrincipalCeremonyAccess({db,auth});
@@ -1363,7 +1363,7 @@ document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click
 function courseKey(value){if(isArabicPronunciation(value))return arabicPronunciationCourseId()||'arabic-pronunciation';const v=String(value||'').trim().toLowerCase().replace(/[–—_]/g,'-').replace(/\s+/g,' ');const simple=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');const match=[...$('course').options].find(o=>simple(o.textContent)===simple(value)&&simple(value));if(match)return match.value;if(v.includes('muballigh')||v.includes('mubaligh'))return 'muballigha';if(v.includes('muallam')||v.includes('mualim')||v.includes('muallim'))return 'muallama';if(v.includes('alima')||v.includes('aalima'))return 'alima';if(v.includes('hifz')||v.includes('hifdh'))return 'boys-hifz';if(v==='maktab'||v==='maktab students'||v==='makthab students')return 'maktab';if(v==='children\'s qur\'an maktab'||v==='childrens quran maktab'||v==='childrens-quran-maktab')return 'childrens-quran-maktab';if(v==='tajweed for girls'||v==='tajweed-for-girls')return 'tajweed-for-girls';return v.replace(/\s+/g,'-')}
 $('studentFilter').onchange=()=>renderRecords('students');
 $('applicationFilter').onchange=renderApplications;
-let feeStudent=null,feeLedger={},feeRate=0,feeCourse='';const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];const feeYear=$('feeYear');for(let y=new Date().getFullYear()-2;y<=new Date().getFullYear()+2;y++)feeYear.add(new Option(String(y),String(y)));feeYear.value=String(new Date().getFullYear());feeYear.onchange=()=>{if(feeStudent)openFees(feeStudent)};
+let feeStudent=null,feeLedger={},feeRate=0,feeCourse='',feeContext=null,feeLoadVersion=0,feeSaving=false;const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];const feeYear=$('feeYear');for(let y=new Date().getFullYear()-2;y<=new Date().getFullYear()+2;y++)feeYear.add(new Option(String(y),String(y)));feeYear.value=String(new Date().getFullYear());feeYear.onchange=()=>{if(feeStudent&&!feeSaving)openFees(feeStudent,$('feeCourseAccount').value)};$('feeCourseAccount').onchange=()=>{if(feeStudent&&!feeSaving)openFees(feeStudent,$('feeCourseAccount').value)};
 const profilePhotoState={
  teacher:{existing:'',pending:null,remove:false,serial:0},
  student:{existing:'',pending:null,remove:false,serial:0}
@@ -2640,7 +2640,30 @@ $('downloadMonthlyStudentPDF').onclick=()=>monthlyRunExport('downloadMonthlyStud
 $('downloadMonthlyStudentIndividualPDFs').onclick=()=>monthlyRunExport('downloadMonthlyStudentIndividualPDFs','students');
 $('downloadMonthlyStudentBoth').onclick=()=>monthlyRunExport('downloadMonthlyStudentBoth','zip');
 
-async function openFees(student){if(!active)return;feeStudent=student;const s=student.data();$('feeStudentName').value=s.name||student.id;feeCourse=courseKey(s.course);$('feeStatus').textContent='Loading fees…';try{const course=await getDoc(doc(db,'courses',feeCourse));feeRate=Number(course.exists()?course.data().monthlyFee:0)||0;const record=await getDoc(doc(db,'students',student.id));feeLedger=record.data()?.feeLedger||{};renderFeeMonths();$('studentFeesPanel').scrollIntoView({behavior:'smooth'});}catch(e){$('feeStatus').textContent='Unable to load fee records: '+e.message}}
+async function openFees(student,preferred='primary'){
+ if(!active||feeSaving)return;const version=++feeLoadVersion;feeStudent=student;feeContext=null;feeLedger={};feeRate=0;$('feeMonths').replaceChildren();$('feeSummary').replaceChildren();
+ $('feeStudentName').value=student.data().name||student.id;$('feeStatus').textContent='Loading fees…';
+ try{
+  const record=await getDoc(doc(db,'students',student.id));if(!record.exists())throw Error('Student record not found.');
+  if(version!==feeLoadVersion)return;
+  const s=record.data(),contexts=[...courseFeeContexts(s),...publicCourseFeeHistory(s)],selector=$('feeCourseAccount');
+  selector.replaceChildren();
+  for(const ctx of contexts)selector.add(new Option((courseRegistry.get(ctx.course)?.name||ctx.course)+(ctx.key.startsWith('completed:')?' · Completed history':ctx.key==='primary'?' · Primary':' · Additional'),ctx.key));
+  feeContext=contexts.find(x=>x.key===preferred)||contexts[0];selector.value=feeContext.key;feeCourse=feeContext.course;feeLedger=feeContext.ledger;
+  if(feeContext.key.startsWith('completed:')){
+   const root=$('feeMonths');
+   for(const payment of allRecordedPayments(feeLedger).filter(x=>String(x.year)===feeYear.value)){
+    const line=document.createElement('p');line.textContent=payment.monthName+' '+payment.year+' · ₹'+payment.amount.toLocaleString('en-IN')+' · '+(payment.receiptId||'Receipt not recorded');
+    const receipt=document.createElement('button');receipt.type='button';receipt.className='secondary';receipt.textContent='PDF Receipt';receipt.onclick=()=>receiptPdf(payment.month,payment);root.append(line,receipt);
+   }
+   $('feeStatus').textContent='Completed course history is read-only. No new dues are calculated. Original recorded payments are preserved.';
+  }else{
+   const course=await getDoc(doc(db,'courses',feeCourse));if(version!==feeLoadVersion)return;
+   feeRate=Number(course.exists()?course.data().monthlyFee:0)||0;renderFeeMonths();
+  }
+  $('studentFeesPanel').scrollIntoView({behavior:'smooth'});
+ }catch(e){if(version===feeLoadVersion)$('feeStatus').textContent='Unable to load fee records: '+e.message}
+}
 
 function indiaPaymentDate(){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -2701,7 +2724,7 @@ function renderFeeMonths(){
   '⚠ Monthly fee is not set for this course. Set it in Course Details first.';
 }
 async function setFeeMonth(month,paid,details={}){
- if(!active||!feeStudent)return;
+ if(!active||!feeStudent||!feeContext||feeContext.key.startsWith('completed:')||feeSaving)return;
  if(!feeRate){alert('Set the monthly tuition fee in Course Details first.');return}
  const year=feeYear.value;
  let amount=feeRate,paidAt='';
@@ -2716,23 +2739,36 @@ async function setFeeMonth(month,paid,details={}){
   paidAt=date+'T12:00:00+05:30';
  }
  if(!confirm((paid?'Confirm received ₹'+amount+' on '+details.date+' for ':'Remove Paid status for ')+monthNames[month-1]+' '+year+'?'))return;
- const ledger=structuredClone(feeLedger);ledger[year]??={};
- if(paid)ledger[year][String(month)]={status:'Paid',amount,paidAt,receiptId:'MIA-'+year+'-'+feeStudent.id.slice(0,8).toUpperCase()+'-'+String(month).padStart(2,'0')};
- else delete ledger[year][String(month)];
- $('feeStatus').textContent='Saving payment…';
+ const target=feeStudent,context={...feeContext},studentRef=doc(db,'students',target.id),accessRef=doc(db,'studentAccess',target.id),selectedRate=feeRate;
+ const expected=feeLedger[year]?.[String(month)]||null;
+ feeSaving=true;$('feeCourseAccount').disabled=true;feeYear.disabled=true;$('feeStatus').textContent='Saving payment…';
  try{
-  const studentRef=doc(db,'students',feeStudent.id),accessRef=doc(db,'studentAccess',feeStudent.id);
-  const access=await getDoc(accessRef),batch=writeBatch(db);
-  batch.set(studentRef,{feeLedger:ledger},{merge:true});
-  if(access.exists())batch.set(accessRef,{
-   feeLedger:validFeeLedger(ledger),feeMonthlyRate:feeRate,
-   feeEnrollmentDate:String(feeStudent.data().approvedAt||feeStudent.data().enrollmentDate||feeStudent.data().admittedAt||'').slice(0,24),
-   feeLastUpdatedAt:new Date().toISOString()
-  },{merge:true});
-  await batch.commit();
-  feeLedger=ledger;renderFeeMonths();
-  $('feeStatus').textContent='✓ Actual payment date and amount saved'+(access.exists()?' and synced to the approved Student Dashboard.':'. Approve Student Account Login to show it privately.')+' Use PDF Receipt to download and share.';
+  const ledger=await runTransaction(db,async tx=>{
+   const [snap,access,catalog]=await Promise.all([tx.get(studentRef),tx.get(accessRef),tx.get(doc(db,'courses',context.course))]);if(!snap.exists())throw Error('Student record missing.');
+   if(!catalog.exists()||Number(catalog.data().monthlyFee)!==selectedRate)throw Error('Course rate changed. Reopen the fee account.');
+   const current=snap.data(),fresh=courseFeeContexts(current).find(e=>e.key===context.key&&e.course===context.course);
+   if(!fresh)throw Error('Enrollment changed. Reopen the fee account.');
+   if(JSON.stringify(fresh.ledger[year]?.[String(month)]||null)!==JSON.stringify(expected))throw Error('Payment was changed by another admin. Refresh before saving.');
+   const next=structuredClone(fresh.ledger);next[year]??={};
+   if(paid)next[year][String(month)]={status:'Paid',amount,paidAt,receiptId:'MIA-'+year+'-'+target.id.slice(0,8).toUpperCase()+'-'+context.course+'-'+String(month).padStart(2,'0')};
+   else delete next[year][String(month)];
+   if(context.key==='primary')tx.update(studentRef,{feeLedger:next});
+   else tx.update(studentRef,{additionalCourseFeeLedgers:{...(current.additionalCourseFeeLedgers||{}),[context.course]:next}});
+   if(access.exists()){
+    if(context.key==='primary')tx.update(accessRef,{feeLedger:validFeeLedger(next),feeMonthlyRate:selectedRate,feeEnrollmentDate:fresh.enrolledAt,feeLastUpdatedAt:new Date().toISOString()});
+    else{
+     const accounts=Array.isArray(access.data().additionalCourseFeeAccounts)?access.data().additionalCourseFeeAccounts:[];
+     tx.update(accessRef,{additionalCourseFeeAccounts:[...accounts.filter(e=>e.key!==context.key),{...fresh,ledger:validFeeLedger(next),monthlyRate:selectedRate}],feeLastUpdatedAt:new Date().toISOString()});
+    }
+   }
+   return next;
+  });
+  feeLedger=ledger;feeContext={...context,ledger};renderFeeMonths();
+  try{const saved=await getDoc(studentRef);await studentAccounts.syncStudent(target.id,saved.data());
+   $('feeStatus').textContent='✓ Payment saved to '+context.course+'. Existing approved login synced. Use PDF Receipt to download.';
+  }catch(error){$('feeStatus').textContent='✓ Payment saved to '+context.course+'; login sync needs retry: '+error.message}
  }catch(e){$('feeStatus').textContent='Payment save failed: '+e.message}
+ finally{feeSaving=false;$('feeCourseAccount').disabled=false;feeYear.disabled=false}
 }
 
 // Backfill historic payments into already-approved guardian/student accounts.
@@ -2742,27 +2778,10 @@ $('syncStudentFeeAccounts').onclick=async()=>{
  const btn=$('syncStudentFeeAccounts'),status=$('feeSyncStatus');
  btn.disabled=true;status.textContent='Reading Academy fee registers securely…';
  try{
-  const [students,access,courses]=await Promise.all([
-   getDocs(collection(db,'students')),getDocs(collection(db,'studentAccess')),getDocs(collection(db,'courses'))
-  ]);
-  const grants=new Set(access.docs.map(d=>d.id));
-  const rates=new Map(courses.docs.map(d=>[d.id,Math.max(0,Number(d.data().monthlyFee)||0)]));
-  const updates=students.docs.filter(d=>grants.has(d.id));
+  const [students,access]=await Promise.all([getDocs(collection(db,'students')),getDocs(collection(db,'studentAccess'))]);
+  const grants=new Set(access.docs.filter(d=>d.data().enabled===true).map(d=>d.id));
   let count=0;
-  for(let offset=0;offset<updates.length;offset+=300){
-   const batch=writeBatch(db);
-   for(const d of updates.slice(offset,offset+300)){
-    const student=d.data(),course=courseKey(student.course);
-    batch.set(doc(db,'studentAccess',d.id),{
-     feeLedger:validFeeLedger(student.feeLedger),
-     feeMonthlyRate:rates.get(course)||0,
-     feeEnrollmentDate:String(student.approvedAt||student.enrollmentDate||student.admittedAt||'').slice(0,24),
-     feeLastUpdatedAt:new Date().toISOString()
-    },{merge:true});
-    count++;
-   }
-   await batch.commit();
-  }
+  for(const d of students.docs.filter(d=>grants.has(d.id))){await studentAccounts.syncStudent(d.id,d.data());count++}
   status.textContent='✓ Historic fee details securely synced for '+count+' approved student/guardian account(s). Students can refresh their dashboard.';
  }catch(err){status.textContent='Fee sync failed: '+err.message}
  finally{btn.disabled=false}
@@ -2809,7 +2828,7 @@ async function receiptPdf(month,entry){
   await decorateAcademyPdf(pdf);
   pdf.setTextColor(...green);pdf.setFont('times','bold');pdf.setFontSize(19);pdf.text('MONTHLY FEE RECEIPT',105,69,{align:'center'});
   pdf.setDrawColor(...gold);pdf.setLineWidth(.35);pdf.line(67,73,143,73);
-  const fields=[['Receipt No.',entry.receiptId||''],['Student Name',student.name||''],['Course',student.course||''],['Fee Month',monthNames[month-1]+' '+year],['Payment Date',entry.paidAt?.slice(0,10)||''],['Amount Received','INR '+Number(entry.amount||0).toLocaleString('en-IN')],['Payment Status','PAID']];
+  const fields=[['Receipt No.',entry.receiptId||''],['Student Name',student.name||''],['Course',feeCourse||student.course||''],['Fee Month',monthNames[month-1]+' '+year],['Payment Date',entry.paidAt?.slice(0,10)||''],['Amount Received','INR '+Number(entry.amount||0).toLocaleString('en-IN')],['Payment Status','PAID']];
   let y=82;for(let i=0;i<fields.length;i++){
    if(i===5){pdf.setFillColor(236,244,236);pdf.rect(16,y-7,178,12,'F')}
    pdf.setDrawColor(222,229,221);pdf.setLineWidth(0.2);pdf.line(16,y+6,194,y+6);
@@ -2824,7 +2843,7 @@ async function receiptPdf(month,entry){
   pdf.setDrawColor(...gold);pdf.line(16,266,194,266);pdf.setFontSize(9);pdf.setTextColor(100,112,104);
   pdf.text("Generated from the academy's fee register. Keep for your records.",105,273,{align:'center'});
   const clean=String(student.name||'Student').replace(/[^a-z0-9_-]+/gi,'_').slice(0,45);
-  const filename='Madrasa_Fee_Receipt_'+clean+'_'+monthNames[month-1]+'_'+year+'.pdf';
+  const filename='Madrasa_Fee_Receipt_'+clean+'_'+String(feeCourse||student.course||'').replace(/[^a-z0-9_-]/gi,'_')+'_'+monthNames[month-1]+'_'+year+'.pdf';
   const blob=pdf.output('blob');const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.append(a);a.click();a.remove();
   let link=document.getElementById('receiptFallbackLink');if(!link){link=document.createElement('a');link.id='receiptFallbackLink';link.className='btn';link.textContent='⬇ Download PDF again';status.insertAdjacentElement('afterend',link)}
@@ -3321,7 +3340,7 @@ $('syncStudentTeachingNow').onclick=async()=>{
  finally{button.disabled=false}
 };
 async function syncAllTeacherRosters(){const teachers=await getDocs(collection(db,'teachers'));await Promise.all(teachers.docs.map(t=>syncTeacherRoster(t.id,t.data())));await syncStudentTeachingDirectory(db)}
-async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:isMaktabCourse(a.course)?a.batch||'':'',timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>a.course&&courseKey(d.data().course)===courseKey(a.course)&&(!isMaktabCourse(a.course)||(a.batch&&d.data().batch===a.batch))&&d.data().state!=='Inactive').map(d=>({id:d.id,name:d.data().name||'Student'}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
+async function syncTeacherRoster(id,teacher){const snap=await getDocs(collection(db,'students'));const assignments=(teacher.assignments||[]).map(a=>({subject:a.subject,course:a.course,courseName:(courseRegistry.get(a.course)?.name||classNames[a.course]||a.course).replace(/\s*[—–-]\s*\d+\s*years?\s*$/i,'').trim(),batch:isMaktabCourse(a.course)?a.batch||'':'',timing:a.timing||'',kitab:a.kitab||'',students:snap.docs.filter(d=>matchesTeachingAssignment(d.data(),{...a,batch:isMaktabCourse(a.course)?a.batch||'':''},courseKey)).map(d=>({id:d.id,name:d.data().name||'Student',studentCode:String(d.data().studentCode||'')}))}));await setDoc(doc(db,'teacherRosters',id),{assignments,updatedAt:new Date().toISOString()});return assignments;}
 $('teacherForm').onsubmit=async e=>{
  e.preventDefault();
  if(!active||!editingTeacherOriginal)return;

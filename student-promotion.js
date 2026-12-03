@@ -3,6 +3,7 @@
    Aalima Year 3 is a separate admin-confirmed enrollment after paid admission. */
 import{collection,query,where,getDocs,doc,runTransaction}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{courseYearOf,examYearOf,isYearEndResult,validFinalFor,promotionEligibility,aalimaEntryEligibility}from'./academic-pathway.js';
+import{archivePrimaryCourseFees,publicCourseFeeHistory}from'./fee-ledger-utils.js';
 export{courseYearOf,isYearEndResult,promotionEligibility,aalimaEntryEligibility};
 export const COURSE_PROGRESSIONS=Object.freeze({muballigha:Object.freeze({next:'muballigha',nextYear:2,label:'Muballiga · 2nd Year'})});
 function matchingFinal(results,student){
@@ -66,7 +67,9 @@ export async function enrollAalimaYear3(db,studentId,payment){
   const finalSnap=await tx.get(final.ref),check=aalimaEntryEligibility(student,finalSnap.exists()?finalSnap.data():null);
   if(!check.eligible)throw Error(check.reason);
   const accessRef=doc(db,'studentAccess',studentId),accessSnap=await tx.get(accessRef);
+  const [oldCourse,newCourse]=await Promise.all([tx.get(doc(db,'courses','muballigha')),tx.get(doc(db,'courses','alima'))]);
   const recordedAt=new Date().toISOString();
+  const courseFeeHistory=[...(Array.isArray(student.courseFeeHistory)?student.courseFeeHistory:[]),archivePrimaryCourseFees(student,recordedAt,oldCourse.exists()?Number(oldCourse.data().monthlyFee)||0:null)];
   const paymentRecord={amount,paidOn:date,reference,verifiedByAdmin:true,recordedAt,
    completedYear2ResultId:final.id};
   const entry={fromCourse:'muballigha',fromYear:2,toCourse:'alima',toYear:3,
@@ -75,9 +78,9 @@ export async function enrollAalimaYear3(db,studentId,payment){
    promotedAt:recordedAt,adminApproved:true,admissionFeeReference:reference};
   const history=[...(Array.isArray(student.promotionHistory)?student.promotionHistory:[]),entry].slice(-25);
   tx.update(studentRef,{course:'alima',courseYear:3,state:'Active',batch:'',
-   promotionHistory:history,aalimaAdmissionFee:paymentRecord,
+   promotionHistory:history,aalimaAdmissionFee:paymentRecord,courseFeeHistory,feeLedger:{},feeEnrollmentDate:date,
    previousCourse:'muballigha',lastPromotedAt:recordedAt,lastPromotionResultId:final.id});
-  if(accessSnap.exists())tx.update(accessRef,{course:'alima',courseYear:3,state:'Active',
+  if(accessSnap.exists())tx.update(accessRef,{course:'alima',courseYear:3,state:'Active',batch:'',feeLedger:{},feeEnrollmentDate:date,feeMonthlyRate:newCourse.exists()?Number(newCourse.data().monthlyFee)||0:0,courseFeeHistory:publicCourseFeeHistory({courseFeeHistory}),aalimaAdmissionFee:paymentRecord,
    promotionHistory:history,updatedAt:recordedAt});
   return {enrolled:true,studentCode:student.studentCode||'',label:'Aalima · 3rd Year',
     admissionFeeAmount:amount,reference};

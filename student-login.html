@@ -188,7 +188,7 @@ const $=id=>document.getElementById(id);
 function renderPrivateFeeLedger(access,card){
  const section=document.createElement('section');section.className='exam-card';
  section.style.cssText='margin-top:17px;border:1px solid #d8c18f;background:linear-gradient(120deg,#fffefa,#f8f4e8);';
- const heading=document.createElement('h4');heading.textContent='💳 My Course Fees & Payment History';
+ const heading=document.createElement('h4');heading.textContent='💳 My Course Fees & Payment History · '+String(access.feeCourseName||access.course||'Course').replace(/-/g,' ');
  const info=document.createElement('p');info.textContent='Private Academy payment records • Only the Admin can mark a month Paid or undo a payment.';
  const yearLine=document.createElement('label');yearLine.textContent='Select Fee Year';
  const selector=document.createElement('select');selector.setAttribute('aria-label','View payment history for year');selector.style.cssText='display:block;width:min(100%,250px);margin:8px 0 14px;min-height:44px;';
@@ -421,7 +421,24 @@ async function loadPrivateDashboard(user,token){
     }
    }
    const meetingSlots=renderStudentTeachingAssignments(access,card);
-   renderPrivateFeeLedger(access,card);
+   renderPrivateFeeLedger({...access,feeCourseName:className},card);
+   for(const entry of Array.isArray(access.additionalCourseFeeAccounts)?access.additionalCourseFeeAccounts:[]){
+    if(entry.state!=='Active')continue;
+    let name=String(entry.course||'').replace(/-/g,' ');
+    try{const catalog=await getDoc(doc(db,'courses',entry.course));if(catalog.exists())name=catalog.data().name||name}catch{}
+    if(token!==loadingToken)return;
+    renderPrivateFeeLedger({...access,course:entry.course,feeCourseName:name,feeLedger:entry.ledger,feeMonthlyRate:entry.monthlyRate,feeEnrollmentDate:entry.enrolledAt,state:entry.state},card);
+   }
+   for(const previous of Array.isArray(access.courseFeeHistory)?access.courseFeeHistory:[]){
+    const section=document.createElement('section');section.className='exam-card';
+    const title=document.createElement('h4');title.textContent='Completed Course · '+String(previous.course||'').replace(/-/g,' ')+' · Payment History';section.append(title);
+    const note=document.createElement('p');note.textContent='Archived on '+String(previous.completedAt||'').slice(0,10)+' · Previous course payments only. No new dues are calculated here.';section.append(note);
+    const payments=allRecordedPayments(previous.ledger);
+    if(!payments.length){const p=document.createElement('p');p.textContent='No recorded payments.';section.append(p)}
+    for(const item of payments){const p=document.createElement('p');p.textContent=item.monthName+' '+item.year+' · ₹'+item.amount.toLocaleString('en-IN')+' · '+(item.receiptId||'Receipt not recorded');section.append(p)}
+    card.append(section);
+   }
+   if(access.aalimaAdmissionFee?.amount){const p=document.createElement('p');p.textContent='Aalima admission fee received: ₹'+Number(access.aalimaAdmissionFee.amount).toLocaleString('en-IN')+' · '+String(access.aalimaAdmissionFee.paidOn||'')+' · '+String(access.aalimaAdmissionFee.reference||'');card.append(p)}
    const heading=document.createElement('h4');heading.textContent='🏅 Published Examination Results';heading.style.marginTop='23px';heading.style.fontSize='18px';card.append(heading);
    const refs=[...new Set(Array.isArray(access.resultIds)?access.resultIds:[])].filter(id=>/^RESULT-[a-f0-9]{24}$/.test(id)).slice(0,75);
    let count=0;

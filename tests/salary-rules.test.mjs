@@ -96,3 +96,30 @@ test('Admin controls and collection rules remain private; no payroll writes in c
  assert.match(rules,/match \/salarySplitPolicies\/\{policyId\} \{\s*allow read, create, update, delete: if isAdmin\(\);/);
  assert.doesNotMatch(engine,/setDoc\(|updateDoc\(|writeBatch\(/);
 });
+
+
+test('One student pays Maktab and Arabic fees separately and each teacher receives only their course share',()=>{
+ const courses=[{id:'maktab',monthlyFee:400},{id:'arabic-pronounciation',name:'Arabic Pronunciation',published:true,monthlyFee:1200},{id:'arabic-pronunciation',published:false}];
+ const students=[student('maktab',400,{id:'s1',studentCode:'ALIA00042',batch:'Batch 5',additionalEnrollments:[{course:'arabic-pronounciation',state:'Active'}],additionalCourseFeeLedgers:{'arabic-pronounciation':paid(1200)}})];
+ const report=run({courses,students,teachers:[teacher('m','Maktab teacher','maktab','Batch 5'),teacher('a','Arabic teacher','arabic-pronounciation')],policies:[rule('arabic-pronounciation','per_student',[['a','Arabic teacher',800]],1200)]});
+ assert.equal(report.totals.collected,1600);
+ assert.equal(report.teachers.find(t=>t.id==='m').payable,200);
+ assert.equal(report.teachers.find(t=>t.id==='a').payable,800);
+ assert.equal(report.totals.academyCollected,600);
+ assert.equal(report.totals.students,2);
+ assert.equal(students[0].studentCode,'ALIA00042');
+});
+test('Pending secondary enrollments and unpaid additional fees never inflate per-student teacher salary',()=>{
+ const courses=[{id:'arabic-pronounciation',published:true,monthlyFee:1200}];
+ const s=student('maktab',400,{batch:'B',additionalEnrollments:[{course:'arabic-pronounciation',state:'Active'},{course:'muallama',state:'Pending activation'}],additionalCourseFeeLedgers:{muallama:paid(500)}});
+ const report=run({students:[s],courses,teachers:[teacher('m','Maktab teacher','maktab','B')],policies:[rule('arabic-pronounciation','per_student',[['a','Arabic teacher',800]],1200)]});
+ assert.equal(report.totals.collected,400);
+ assert.equal(report.teachers.find(t=>t.id==='a').payable,0);
+});
+test('Unconfigured secondary course fees are visible but are never paid to the wrong teacher',()=>{
+ const s=student('maktab',400,{batch:'B',additionalEnrollments:[{course:'arabic-pronounciation',state:'Active'}],additionalCourseFeeLedgers:{'arabic-pronounciation':paid(1200)}});
+ const report=run({students:[s],teachers:[teacher('m','Maktab teacher','maktab','B')]});
+ assert.equal(report.totals.collected,1600);
+ assert.equal(report.totals.teacherPayable,200);
+ assert.equal(report.totals.unallocated,1200);
+});

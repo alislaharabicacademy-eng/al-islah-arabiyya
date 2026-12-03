@@ -64,3 +64,23 @@ export function allRecordedPayments(ledger){
   for(const [month,e] of Object.entries(months))out.push({year:Number(year),month:Number(month),monthName:MONTHS[Number(month)-1],...e});
  return out.sort((a,b)=>b.year-a.year||b.month-a.month);
 }
+
+
+// Separate fee accounts without changing a permanent student identity.
+export function courseFeeContexts(student={}){
+ const primary={key:'primary',course:String(student.course||''),courseYear:Number(student.courseYear)||0,batch:String(student.batch||''),state:String(student.state||'Active'),enrolledAt:String(student.feeEnrollmentDate||student.enrollmentDate||student.approvedAt||student.admittedAt||''),ledger:validFeeLedger(student.feeLedger)};
+ const out=[primary],seen=new Set([primary.course]);
+ for(const entry of Array.isArray(student.additionalEnrollments)?student.additionalEnrollments:[]){
+  const course=String(entry?.course||'');
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(course)||entry.state!=='Active'||seen.has(course))continue;
+  seen.add(course);out.push({key:'additional:'+course,course,courseYear:Number(entry.courseYear)||0,batch:String(entry.batch||''),state:'Active',enrolledAt:String(entry.joiningDate||''),ledger:validFeeLedger(student.additionalCourseFeeLedgers?.[course])});
+ }
+ return out;
+}
+export function archivePrimaryCourseFees(student,completedAt,monthlyRate=null){
+ const primary=courseFeeContexts(student)[0];
+ return {...primary,key:'completed:'+primary.course+':'+String(completedAt),state:'Completed',completedAt:String(completedAt),monthlyRate:monthlyRate===null?null:Math.max(0,Number(monthlyRate)||0)};
+}
+export function publicCourseFeeHistory(student){
+ return (Array.isArray(student.courseFeeHistory)?student.courseFeeHistory:[]).filter(x=>x&&x.state==='Completed'&&typeof x.course==='string').map(x=>({key:String(x.key||''),course:x.course,courseYear:Number(x.courseYear)||0,batch:String(x.batch||''),state:'Completed',enrolledAt:String(x.enrolledAt||''),completedAt:String(x.completedAt||''),monthlyRate:x.monthlyRate==null?null:Math.max(0,Number(x.monthlyRate)||0),ledger:validFeeLedger(x.ledger)}));
+}

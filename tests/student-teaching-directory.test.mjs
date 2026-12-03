@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {studentTeachingAssignments} from '../student-teaching-utils.js';
+import {matchesTeachingAssignment} from '../academy-course-catalog-core.js';
 
 const teachers=[
  {name:'Ustadha A',assignments:[
@@ -91,4 +92,25 @@ test('Teacher identity distinguishes same-subject teachers without exposing prof
  const a=studentTeachingAssignments({course:'alima'},t);
  assert.deepEqual(a.map(x=>x.teacherId),['t1','t2']);
  assert.equal(JSON.stringify(a).includes('private@example.com'),false);
+});
+
+
+test('Active secondary course appears in the correct teacher roster using the original student ID',()=>{
+ const student={id:'s1',studentCode:'ALIA00042',course:'maktab',batch:'Batch 5',state:'Active',additionalEnrollments:[{course:'arabic-pronounciation',state:'Active',batch:''},{course:'muallama',state:'Pending activation'}]};
+ assert.equal(matchesTeachingAssignment(student,{course:'arabic-pronunciation',batch:''}),true);
+ assert.equal(matchesTeachingAssignment(student,{course:'maktab',batch:'Batch 5'}),true);
+ assert.equal(matchesTeachingAssignment(student,{course:'maktab',batch:'Batch 4'}),false);
+ assert.equal(matchesTeachingAssignment(student,{course:'muallama',batch:''}),false);
+ assert.equal(matchesTeachingAssignment({...student,state:'Inactive'},{course:'arabic-pronunciation',batch:''}),false);
+ assert.equal(matchesTeachingAssignment({...student,state:'Completed'},{course:'maktab',batch:'Batch 5'}),false);
+ assert.equal(matchesTeachingAssignment({...student,state:'Completed'},{course:'arabic-pronunciation',batch:''}),true);
+ assert.equal(student.studentCode,'ALIA00042');
+});
+test('repair refreshes authorized roster and attendance displays official roll number',()=>{
+ const admin=readFileSync(new URL('../admin.html',import.meta.url),'utf8');
+ const attendance=readFileSync(new URL('../teacher-attendance.html',import.meta.url),'utf8');
+ assert.match(admin,/matchesTeachingAssignment\(d\.data\(\)/);
+ assert.match(admin,/onEnrollmentSync:async[^\n]+await syncAllTeacherRosters\(\)/);
+ assert.match(attendance,/student\.studentCode/);
+ assert.match(attendance,/students\[student\.id\]/);
 });
