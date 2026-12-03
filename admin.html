@@ -484,7 +484,13 @@ nav a{transition:color .2s ease,opacity .2s ease}nav a:hover{opacity:.8}
  <button type="button" id="saveCourseBatchType">Save Batch Settings</button>
  <p id="courseBatchStatus" role="status"></p>
 </fieldset>
-<div class="actions"><button id="save">✓ Save Changes</button><a class="btn secondary" id="previewBottom" href="courses.html?course=muallama" target="_blank" rel="noopener">↗ Preview</a></div><p id="status" class="status" role="status" aria-live="polite"></p></div><div id="tab-newcourse" class="tabpage hidden"><h2>➕ Add New Course</h2><p class="muted">Create a new programme and complete its details, syllabus, fees and timings.</p><label>New Course Name<input id="newCourseName" maxlength="100" placeholder="e.g. Girls Tajweed Class"></label><label>Course ID (generated automatically)<input id="newCourseId" maxlength="60" placeholder="Generated from course name" readonly></label><button type="button" id="createCourse">Create & Edit Course →</button> <button type="button" class="secondary" id="cancelNewCourse">← Back to Course List</button><p class="status" id="newCourseStatus"></p><p class="muted">New published courses appear automatically on the Explore All Courses page and in the Admission Form when those pages are opened or refreshed. The homepage always features only Muallama and Muballigha. You can unpublish courses later.</p></div>
+<div class="actions"><button id="save">✓ Save Changes</button><a class="btn secondary" id="previewBottom" href="courses.html?course=muallama" target="_blank" rel="noopener">↗ Preview</a></div><p id="status" class="status" role="status" aria-live="polite"></p></div><div id="tab-newcourse" class="tabpage hidden"><h2>➕ Add New Course</h2><p class="muted">Create a new programme and complete its details, syllabus, fees and timings.</p><label>New Course Name<input id="newCourseName" maxlength="100" placeholder="e.g. Girls Tajweed Class"></label><label>Course ID (generated automatically)<input id="newCourseId" maxlength="60" placeholder="Generated from course name" readonly></label><dialog id="newCourseAdmissionDialog" aria-labelledby="newCourseAdmissionTitle" style="max-width:420px;width:calc(100% - 32px);border:1px solid #d5e0d5;border-radius:16px;padding:20px;color:#173b2b">
+ <form method="dialog">
+  <h3 id="newCourseAdmissionTitle">Admission Form</h3>
+  <label><input id="newCourseShowOnAdmission" type="checkbox" style="width:auto"> Show this course on the Admission Form</label>
+  <div class="actions"><button value="create">Create Course</button><button class="secondary" value="cancel">Cancel</button></div>
+ </form>
+</dialog><button type="button" id="createCourse">Create & Edit Course →</button> <button type="button" class="secondary" id="cancelNewCourse">← Back to Course List</button><p class="status" id="newCourseStatus"></p><p class="muted">New published courses appear automatically on the Explore All Courses page and in the Admission Form when those pages are opened or refreshed. The homepage always features only Muallama and Muballigha. You can unpublish courses later.</p></div>
 <div id="tab-finance" class="tabpage hidden" aria-labelledby="financeHubHeading">
  <section class="section">
   <h2 id="financeHubHeading">💳 Fees &amp; Salary Management</h2>
@@ -1187,7 +1193,7 @@ $('addAdmissionField').onclick=()=>{admissionFields.push({id:'custom_'+Date.now(
 function admissionNamesFromEditor(){
  return publicAdmissionCourses(normaliseAcademyCourseList(
   [...courseRegistry].map(([id,data])=>({id,data}))
- ).map(course=>course.name)).filter(name=>name!=='Other enquiry');
+ ).filter(course=>courseRegistry.get(course.id)?.showOnAdmission!==false).map(course=>course.name)).filter(name=>name!=='Other enquiry');
 }
 function renderAdmissionCourseRows(){
  const names=admissionNamesFromEditor(),root=$('admissionCourseRows');
@@ -1294,6 +1300,12 @@ $('createCourse').onclick=async()=>{
  const name=$('newCourseName').value.trim(),id=$('newCourseId').value.trim().toLowerCase();
  if(!name||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)){$('newCourseStatus').textContent='Enter a name and valid course ID (e.g. tajweed-for-girls).';return}
  if([...$('course').options].some(o=>o.value===id||o.textContent.toLowerCase().replace(/[^a-z0-9]/g,'')===name.toLowerCase().replace(/[^a-z0-9]/g,''))){$('newCourseStatus').textContent='Course already exists. Select Edit Details from Course Management.';return}
+ const admissionDialog=$('newCourseAdmissionDialog'),admissionChoice=$('newCourseShowOnAdmission');
+ admissionChoice.checked=false;admissionDialog.returnValue='';
+ const decision=new Promise(resolve=>admissionDialog.addEventListener('close',()=>resolve(admissionDialog.returnValue),{once:true}));
+ admissionDialog.showModal();
+ if(await decision!=='create')return;
+ const showOnAdmission=admissionChoice.checked;
  $('createCourse').disabled=true;$('newCourseStatus').textContent='Saving new course…';
  try{
   const previous=await getDoc(doc(db,'courses',id));
@@ -1304,10 +1316,10 @@ $('createCourse').onclick=async()=>{
   const publishedSettings=await getDoc(admissionRef);
   const legacySettings=publishedSettings.exists()?null:await getDoc(doc(db,'courses','muallama'));
   const prior=publishedSettings.exists()?publishedSettings.data():(legacySettings?.exists()?legacySettings.data():{});
-  const updated=publicAdmissionCourses([...admissionNamesFromEditor(),name]).filter(course=>course!=='Other enquiry');
+  const updated=publicAdmissionCourses([...admissionNamesFromEditor(),...(showOnAdmission?[name]:[])]).filter(course=>course!=='Other enquiry');
   const batch=writeBatch(db);
   batch.set(doc(db,'courses',id),{
-   name,published:true,kitabs:[],duration:'',description:'',eligibility:'',
+   name,published:true,showOnAdmission,kitabs:[],duration:'',description:'',eligibility:'',
    syllabus:'',fees:'',timings:''
   });
   batch.set(admissionRef,{
@@ -1317,8 +1329,8 @@ $('createCourse').onclick=async()=>{
    updatedAt:serverTimestamp()
   },{merge:true});
   await batch.commit();
-  registerCourseOption(id,{name,published:true});
-  courseRegistry.set(id,{name,published:true});
+  registerCourseOption(id,{name,published:true,showOnAdmission});
+  courseRegistry.set(id,{name,published:true,showOnAdmission});
   $('admissionCourseList').value=updated.join('\n');
   renderAdmissionCourseRows();
   await openCourseEditor(id);
