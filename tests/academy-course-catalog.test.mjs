@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- academyCourseLabel,validAcademyCourseId,normaliseAcademyCourseList,pronunciationGroupKey,courseBatchSettings,courseBatchOptions,validCourseBatch
+ academyCourseLabel,validAcademyCourseId,normaliseAcademyCourseList,pronunciationGroupKey,directoryCourseIdentity,courseBatchSettings,courseBatchOptions,validCourseBatch
 } from '../academy-course-catalog-core.js';
 
 test('Academy Admin and student forms share one clean course display name',()=>{
@@ -70,4 +70,13 @@ test('batch count can expand beyond 30 without code changes or renumbering',()=>
  assert.equal(validCourseBatch('maktab',settings,'Batch 33'),false);
  assert.equal(validCourseBatch('muallama',{batchEnabled:false},''),true);
  assert.equal(validCourseBatch('muallama',{batchEnabled:false},'Batch 1'),false);
+});
+
+test('all course directories resolve only unique catalog names and preserve distinct IDs',()=>{
+ const names=new Map([['arabic-pronunciation','Arabic Pronunciation'],['old-arabic','Arabic pronunciation'],['muallama','Muallama'],['custom-quran','Quran Reading'],['custom-quran-2','Quran Reading']]);
+ assert.equal(directoryCourseIdentity('old-arabic',names),'arabic-pronunciation');
+ assert.equal(directoryCourseIdentity('  MUALLAMA  ',names),'muallama');
+ assert.equal(directoryCourseIdentity('custom-quran',names),'custom-quran');
+ assert.equal(directoryCourseIdentity('Quran Reading',names),'Quran Reading');
+ assert.equal(directoryCourseIdentity('Other Course',names),'Other Course');
 });
