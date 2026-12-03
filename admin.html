@@ -1102,6 +1102,11 @@ async function hydrateCourseOptions(){
   const saved=await getDocs(collection(db,'courses'));
   saved.docs.forEach(d=>{const x=d.data();if(x.name){registerCourseOption(d.id,x);courseRegistry.set(d.id,{...defaults[d.id],...x})}});
  }catch(err){$('courseListStatus').textContent='Could not load saved courses: '+err.message}
+ const courseSelects=['course','studentCourse','studentFilter','applicationFilter','catalogClass','monthlyAttendanceCourse'];
+ const allowed=new Set([...courseRegistry].filter(([id,details])=>!isHiddenUnpublishedCourse(id,details)).map(([id])=>id));
+ for(const select of [...courseSelects.map($),...document.querySelectorAll('#teacherSubjectRows select.subject-class')]){
+  for(const option of [...select.options])if(option.value&&option.value!=='all'&&!allowed.has(option.value))option.remove();
+ }
  dedupePronunciationStudentFilter();renderCourseList();
 }
 function renderEligibilityPreview(){
