@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- academyCourseLabel,validAcademyCourseId,normaliseAcademyCourseList,pronunciationGroupKey
+ academyCourseLabel,validAcademyCourseId,normaliseAcademyCourseList,pronunciationGroupKey,courseBatchSettings,courseBatchOptions,validCourseBatch
 } from '../academy-course-catalog-core.js';
 
 test('Academy Admin and student forms share one clean course display name',()=>{
@@ -52,4 +52,22 @@ test('public Arabic Pronunciation picker retains one real published course ID',(
  ]);
  assert.deepEqual(data,[{id:'arabic-grammar',name:'Arabic Grammar'},{id:'arabic-pronunciation',name:'Arabic Pronunciation'}]);
  assert.deepEqual(normaliseAcademyCourseList([{id:'legacy-arabic',data:{name:'Arabic pronunciation',published:true}}]),[{id:'legacy-arabic',name:'Arabic Pronunciation'}]);
+});
+
+test('legacy Maktab keeps 30 batches, other courses can enable five',()=>{
+ assert.deepEqual(courseBatchSettings('maktab'),{enabled:true,count:30});
+ assert.deepEqual(courseBatchSettings('arabic-pronunciation'),{enabled:false,count:5});
+ assert.deepEqual(courseBatchSettings('muallama',{batchEnabled:true}),{enabled:true,count:5});
+ assert.deepEqual(courseBatchSettings('maktab',{batchEnabled:false,batchCount:37}),{enabled:false,count:37});
+});
+test('batch count can expand beyond 30 without code changes or renumbering',()=>{
+ const settings={batchEnabled:true,batchCount:32};
+ const options=courseBatchOptions('maktab',settings);
+ assert.equal(options.length,32);
+ assert.equal(options[29],'Batch 30');
+ assert.equal(options[30],'Batch 31');
+ assert.equal(validCourseBatch('maktab',settings,'Batch 32'),true);
+ assert.equal(validCourseBatch('maktab',settings,'Batch 33'),false);
+ assert.equal(validCourseBatch('muallama',{batchEnabled:false},''),true);
+ assert.equal(validCourseBatch('muallama',{batchEnabled:false},'Batch 1'),false);
 });
