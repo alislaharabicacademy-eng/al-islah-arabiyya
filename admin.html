@@ -2865,20 +2865,36 @@ async function renderApplications(){
    el.innerHTML='<strong>'+safe(a.studentName||'Unnamed applicant')+'</strong> <small>'+safe(a.reference||d.id)+'</small><p><strong>Status: '+safe(a.status||'New')+'</strong></p>'+
     ['course','guardianName','dob','age','phone','email','address','message','submittedAt'].map(k=>{const value=k==='submittedAt'?applicationDateLabel(a[k]):a[k];return value?'<p><small>'+safe(k)+':</small> '+safe(value)+'</p>':''}).join('')+
     '<div class="actions"><button type="button" data-action="approve">✓ Approve & Enrol</button> <button type="button" class="secondary" data-action="reject">✕ Reject</button></div><p class="status" aria-live="polite"></p>';
-   const note=el.querySelector('.status'),course=courseKey(a.course),picker=makeBatchPicker(course,'');
-   if(batchEnabled(course)&&!['Approved','Rejected'].includes(a.status)){const label=document.createElement('label');label.textContent='Assign admission batch';label.append(picker);el.insertBefore(label,el.querySelector('.actions'));}
+   const note=el.querySelector('.status'),coursePicker=document.createElement('select'),picker=makeBatchPicker('',''),batchLabel=document.createElement('label');
+   coursePicker.add(new Option('Select enrollment course',''));
+   for(const [id,details] of courseRegistry){if(details.published!==true||id==='alima'||(isArabicPronunciation(id)&&id!==arabicPronunciationCourseId()))continue;coursePicker.add(new Option(isArabicPronunciation(id)?'Arabic Pronunciation':details.name||id,id))}
+   coursePicker.value=courseKey(a.course);
+   batchLabel.textContent='Assign admission batch';batchLabel.append(picker);
+   const updateAdmissionBatch=()=>{fillBatchSelect(picker,coursePicker.value);batchLabel.hidden=!batchEnabled(coursePicker.value);picker.required=batchEnabled(coursePicker.value);};
+   coursePicker.onchange=updateAdmissionBatch;updateAdmissionBatch();
+   if(!['Approved','Rejected'].includes(a.status)){const label=document.createElement('label');label.textContent='Confirm enrollment course';label.append(coursePicker);el.insertBefore(label,el.querySelector('.actions'));el.insertBefore(batchLabel,el.querySelector('.actions'));}
    for(const action of ['approve','reject']){
     const button=el.querySelector('[data-action="'+action+'"]');
-    button.disabled=a.status===(action==='approve'?'Approved':'Rejected');
+    button.disabled=['Approved','Rejected'].includes(a.status);
     button.onclick=async()=>{
-     if(action==='approve'&&batchEnabled(course)&&!picker.value){note.textContent='Choose batch before approval.';return;}
-     if(!confirm((action==='approve'?'Approve and enrol ':'Reject application for ')+(a.studentName||'this student')+'?'))return;
+     const course=coursePicker.value,batch=picker.value;
+     if(action==='approve'&&(!course||!validCourseBatch(course,courseRegistry.get(course)||{},batch))){note.textContent='Choose the enrollment course and its batch if enabled.';return;}
+     if(!confirm((action==='approve'?'Approve and enrol ':'Reject application for ')+(a.studentName||'this student')+(action==='approve'?' in '+coursePicker.selectedOptions[0].textContent+(batch?' · '+batch:''):'')+'?'))return;
      el.querySelectorAll('button').forEach(b=>b.disabled=true);note.textContent='Saving…';
      try{
-      if(action==='approve'){
-       await setDoc(doc(db,'students',d.id),{name:a.studentName||'',course:a.course||'',batch:batchEnabled(course)?picker.value:'',guardian:a.guardianName||'',phone:a.phone||'',email:a.email||'',age:a.age||'',address:a.address||'',state:'Enrolled',reference:a.reference||d.id,approvedAt:new Date().toISOString()});
-      }
-      await setDoc(doc(db,'applications',d.id),{status:action==='approve'?'Approved':'Rejected',reviewedAt:new Date().toISOString()},{merge:true});
+      await runTransaction(db,async tx=>{
+       const appRef=doc(db,'applications',d.id),studentRef=doc(db,'students',d.id);
+       const latest=await tx.get(appRef);
+       if(!latest.exists()||['Approved','Rejected'].includes(latest.data().status))throw Error('Application already reviewed. Refresh the list.');
+       if(action==='reject'){tx.update(appRef,{status:'Rejected',reviewedAt:new Date().toISOString()});return}
+       const existing=await tx.get(studentRef),catalog=await tx.get(doc(db,'courses',course));
+       if(existing.exists())throw Error('Student record already exists. Review Student Details without overwriting it.');
+       if(!catalog.exists()||catalog.data().published!==true||!validCourseBatch(course,catalog.data(),batch))throw Error('Course or batch settings changed. Refresh the page.');
+       const applicant=latest.data(),approvedAt=new Date().toISOString();
+       tx.set(studentRef,{name:applicant.studentName||'',course,batch,courseYear:course==='muballigha'?1:0,guardian:applicant.guardianName||'',dob:applicant.dob||'',phone:applicant.phone||'',email:applicant.email||'',age:applicant.age||'',address:applicant.address||'',state:'Enrolled',reference:applicant.reference||d.id,approvedAt});
+       tx.update(appRef,{status:'Approved',enrolledCourse:course,batch,reviewedAt:approvedAt});
+      });
+      if(action==='approve'){try{await syncAllTeacherRosters();await notices.refresh()}catch(e){console.warn('Enrollment saved; roster refresh failed:',e.message)}}
       $('applicationStatus').textContent=action==='approve'?'✓ Application approved and student enrolled.':'✓ Application rejected.';
       await renderApplications();
      }catch(e){note.textContent='Action failed: '+e.message;el.querySelectorAll('button').forEach(b=>b.disabled=false)}
