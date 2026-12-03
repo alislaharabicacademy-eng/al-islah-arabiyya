@@ -456,7 +456,7 @@ service cloud.firestore {
         && meetingRoster(v.teacherId)[v.assignmentIndex].course == v.courseId
         && meetingRoster(v.teacherId)[v.assignmentIndex].batch == v.batch
         && meetingRoster(v.teacherId)[v.assignmentIndex].subject == v.subject
-        && (!(v.courseId in ['maktab','childrens-quran-maktab']) || v.batch.size() > 0);
+        && (!requiresCourseBatch(v.courseId) || v.batch.size() > 0);
     }
     function meetingFields(v) {
       return v.teacherId is string && v.teacherId.size() > 0 && v.teacherId.size() <= 150
@@ -698,6 +698,12 @@ service cloud.firestore {
 
     // A claimed makeup must match an Admin-approved request for this exact date,
     // teacher, course, subject, original date and unique request key.
+    function requiresCourseBatch(course) {
+      let path = /databases/$(database)/documents/courses/$(course);
+      return exists(path) && get(path).data.keys().hasAny(['batchEnabled'])
+        ? get(path).data.batchEnabled == true
+        : course in ['maktab','childrens-quran-maktab'];
+    }
     function validSubmittedClass(teacherId, day, key, record) {
       return record is map && (
         (
@@ -712,8 +718,7 @@ service cloud.firestore {
           && record.subject is string
           && record.originalDate is string
           && key == record.course + '__'
-            + ((record.course == 'maktab' || record.course == 'childrens-quran-maktab')
-              ? record.batch + '__' : '')
+            + (record.batch.size() > 0 ? record.batch + '__' : '')
             + record.subject + '__makeup__' + record.rescheduleRequestId
           && exists(/databases/$(database)/documents/classRescheduleRequests/$(teacherId)/requests/$(record.rescheduleRequestId))
           && get(/databases/$(database)/documents/classRescheduleRequests/$(teacherId)/requests/$(record.rescheduleRequestId)).data.status == 'approved'
@@ -899,8 +904,7 @@ service cloud.firestore {
         )
         && request.resource.data.batch is string
         && request.resource.data.batch.size() <= 60
-        && (!(request.resource.data.course in ['maktab','childrens-quran-maktab'])
-          || request.resource.data.batch.size() > 0)
+        && (request.resource.data.batch.size() > 0 || !requiresCourseBatch(request.resource.data.course))
         && request.resource.data.educationLevel is string
         && request.resource.data.educationLevel in ['school','college','not-studying']
         && request.resource.data.schoolStandard is string

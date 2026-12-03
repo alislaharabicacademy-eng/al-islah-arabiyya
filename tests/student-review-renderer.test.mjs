@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {pronunciationGroupKey} from '../academy-course-catalog-core.js';
 import {matchingStudentForRequest,requestReviewBucket} from '../existing-student-review-utils.js';
 
 class FakeNode{
@@ -61,7 +62,7 @@ function mockFirestore(){
    Object.assign(item,patch);updates.push({ref,patch});},
   isProfilePhoto(){return false},
   academyCourseLabel(x){return String(x||'')},
-  matchingStudentForRequest,requestReviewBucket,
+  matchingStudentForRequest,requestReviewBucket,pronunciationGroupKey,
   isVerifiedAcademyAdmin(){return true},
   serverTimestamp(){return 'now'},
   Timestamp:{fromDate(x){return {toMillis:()=>x.getTime()}}},
@@ -74,7 +75,7 @@ async function loadModule(stubs){
  const source=readFileSync(new URL('../existing-student-intake-admin.js',import.meta.url),'utf8')
   .replace(/^import .*?;\s*$/gm,'');
  globalThis.__studentReviewTestStubs=stubs;
- const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,isProfilePhoto,academyCourseLabel,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
+ const prefix='const {collection,doc,getDoc,getDocs,query,limit,setDoc,updateDoc,serverTimestamp,Timestamp,writeBatch,isProfilePhoto,academyCourseLabel,pronunciationGroupKey,matchingStudentForRequest,requestReviewBucket,isVerifiedAcademyAdmin}=globalThis.__studentReviewTestStubs;\n';
  const encoded=Buffer.from(prefix+source,'utf8').toString('base64');
  return import('data:text/javascript;base64,'+encoded+'#test-'+(globalThis.__reviewImportCount=(globalThis.__reviewImportCount||0)+1));
 }
@@ -168,4 +169,20 @@ test('pending duplicate is manually closed and then appears only in Closed Forms
  const approvedMuballigha=findNodes(ui.get('existingIntakeApprovedCourses'),n=>n.tagName==='BUTTON'&&visibleText(n).includes('Muballigha'))[0];
  approvedMuballigha.onclick();
  assert.doesNotMatch(visibleText(ui.get('existingIntakeApprovedStudents')),/Aisha/);
+});
+
+test('Arabic Pronunciation historical approved forms render under one tile',async()=>{
+ const firestore=mockFirestore(),ui=renderUI();
+ firestore.table.courses.push({id:'arabic-pronunciation',name:'Arabic Pronunciation'},{id:'old-arabic',name:'Arabic pronunciation'});
+ for(let i=0;i<6;i++)firestore.table.existingStudentRequests.push({id:'arabic-form-'+i,name:'Test Student '+i,course:i<2?'old-arabic':'arabic-pronunciation',status:'Approved',studentCode:'ALIA0010'+i,submittedAt:10+i});
+ const {initExistingStudentIntakeAdmin}=await loadModule(firestore);
+ const component=initExistingStudentIntakeAdmin({db:{},auth:{currentUser:{uid:'verified-admin',email:'admin@example.com',emailVerified:true}},onReview:()=>{}});
+ await component.refresh();
+ const grid=ui.get('existingIntakeApprovedCourses');
+ const tiles=findNodes(grid,n=>n.tagName==='BUTTON'&&visibleText(n).includes('Arabic Pronunciation'));
+ assert.equal(tiles.length,1);
+ assert.match(visibleText(tiles[0]),/6 approved forms/);
+ tiles[0].onclick();
+ for(let i=0;i<6;i++)assert.match(visibleText(ui.get('existingIntakeApprovedStudents')),new RegExp('Test Student '+i));
+ assert.equal(firestore.table.existingStudentRequests.filter(x=>x.course==='old-arabic').length,2);
 });
