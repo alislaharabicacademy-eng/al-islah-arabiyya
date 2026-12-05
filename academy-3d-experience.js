@@ -114,7 +114,7 @@
       void bookMotion.offsetWidth;
       bookMotion.classList.add('academy-book-reacting');
       const now=performance.now();
-      if(now-lastHaptic>=200&&typeof navigator.vibrate==='function'){
+      if(typeof navigator.vibrate==='function'){
         lastHaptic=now;
         try{navigator.vibrate([12,22,10]);}catch{/* visual feedback still works */}
       }
@@ -160,7 +160,7 @@
       #academy3dScene .course-book-turn{z-index:3;pointer-events:none;box-shadow:10px 8px 18px #0005,inset -18px 0 22px #8b6b3d44}
 
       /* Bound manuscript: actual paper edges, engraved rules and a flexible leaf. */
-      #academy3dScene p.academy-3d-bottom{white-space:nowrap!important;font-size:clamp(12px,3.5vw,24px)!important;letter-spacing:.055em!important;line-height:1.25!important;max-width:100%;margin:10px 0 0!important}
+      #academy3dScene p.academy-3d-bottom{white-space:nowrap!important;font-size:clamp(15px,5vw,32px)!important;letter-spacing:.035em!important;line-height:1.25!important;max-width:100%;margin:10px 0 0!important}
       #academy3dScene[data-reader="open"] .academy-3d-viewport{flex:0 0 auto!important;min-height:0!important;height:auto!important;margin:20px 0 24px!important}
       #academy3dScene[data-reader="open"] .course-book{position:relative!important;inset:auto!important;gap:12px!important;justify-content:flex-start!important}
       #academy3dScene .course-book-tools{font:600 10px/1.4 'DM Sans',sans-serif!important;letter-spacing:.12em;min-height:34px}
@@ -196,7 +196,11 @@
     document.head.append(style);
     const cue=document.createElement('button');cue.type='button';cue.className='book-open-cue';cue.textContent='✦ Tap to open the book';
     viewport.append(cue);
-    bookHit.setAttribute('aria-label','Open the Academy course book');
+    bookHit.setAttribute('aria-label','Tap the book to make it bounce');
+    cue.textContent='✦ Tap to Open Book';
+    const motto=scene.querySelector('.academy-3d-bottom');
+    function fitMotto(){if(!motto)return;let size=32;const max=motto.clientWidth;if(!max)return;while(size>12){motto.style.setProperty('font-size',size+'px','important');if(motto.scrollWidth<=max+1)break;size--}}
+    if(motto){fitMotto();if('ResizeObserver' in window)new ResizeObserver(fitMotto).observe(scene);document.fonts?.ready.then(fitMotto);window.addEventListener('resize',fitMotto,{passive:true});}
     const panel=document.createElement('div');panel.className='course-book';panel.hidden=true;
     panel.setAttribute('role','region');panel.setAttribute('aria-label','Interactive course book');
     panel.innerHTML='<div class="course-book-tools"><span>THE BOOK OF KNOWLEDGE</span><button type="button" data-close>Close ×</button></div><div class="course-book-paper"><div class="course-book-leaf" data-page></div><div class="course-book-curl" aria-hidden="true"></div></div><div class="course-book-hint" aria-live="polite"></div><div class="course-book-controls"><button type="button" data-prev>← Previous</button><span data-count aria-live="polite"></span><button type="button" data-next>Next page →</button></div>';
@@ -219,14 +223,15 @@
     }
     function open(){
       if(opened||busy)return;busy=true;
+      vibrate();
       timer=setTimeout(()=>{
         opened=true;scene.dataset.reader='open';panel.hidden=false;cue.hidden=true;camera.style.visibility='hidden';camera.setAttribute('aria-hidden','true');bookHit.tabIndex=-1;
         page=0;used=false;render();
         const cover=document.createElement('div');cover.className='course-book-leaf course-book-cover';
         cover.innerHTML='<span lang="ar">عِلْمٌ</span><img src="1_20261112_080707_0000.png" alt=""><strong>MADRASA AL ISLAHUL ARABIYA</strong>';
         paper.append(cover);
-        animate(cover,[{transform:'rotateY(0deg)'},{transform:'rotateY(-105deg)',filter:'brightness(.7)'},{transform:'rotateY(-175deg)',opacity:0}],850,()=>{cover.remove();busy=false;next.focus({preventScroll:true})});
-      },reduceMotion.matches?0:780);
+        animate(cover,[{transform:'rotateY(0deg)'},{transform:'rotateY(-35deg)',offset:.28},{transform:'rotateY(-95deg)',filter:'brightness(.75)',offset:.66},{transform:'rotateY(-175deg)',opacity:0}],1150,()=>{cover.remove();busy=false;next.focus({preventScroll:true})});
+      },0);
     }
     function shut(){
       clearTimeout(timer);cancelAnimationFrame(rollFrame);if(animation){animation.cancel();animation=null}
@@ -240,11 +245,11 @@
       page+=dir;render();
       (page===2?prev:next).focus({preventScroll:true});
       if(reduceMotion.matches){busy=false;return}
-      const w=paper.clientWidth,n=18,step=w/n;
+      const w=paper.clientWidth,n=32,step=w/n;
       const roll=document.createElement('div');roll.className='course-book-roll';roll.setAttribute('aria-hidden','true');roll.inert=true;
       const strips=[];
       for(let i=0;i<n;i++){
-        const strip=document.createElement('div');strip.className='course-book-strip';strip.style.width=(step+.65)+'px';
+        const strip=document.createElement('div');strip.className='course-book-strip';strip.style.width=(step+.4)+'px';
         const front=document.createElement('div');front.className='course-book-strip-face';
         const copy=snapshot.cloneNode(true);copy.removeAttribute('data-page');copy.style.width=w+'px';copy.style.left=(-i*step)+'px';
         front.append(copy);
@@ -255,12 +260,15 @@
       paper.append(roll);
       const began=performance.now();
       function paint(now){
-        const t=Math.min(1,(now-began)/1050),p=t*t*(3-2*t);
+        const t=Math.min(1,(now-began)/1250),p=t*t*(3-2*t);
+        // Move a rounded fold from the free edge towards the binding; the unturned paper stays flat.
+        const radius=w*.23,fold=w-(w+radius)*p;
         let x=dir>0?0:w,z=0;
         for(let j=0;j<n;j++){
           const i=dir>0?j:n-1-j;
-          const curl=Math.max(0,Math.min(1,(p*1.65-(1-j/(n-1))*.65)));
-          const theta=Math.PI*(p*.58+curl*.42);
+          const distance=(j+.5)*step;
+          const curl=Math.max(0,Math.min(1,(distance-fold)/radius));
+          const theta=Math.PI*curl;
           const angle=dir>0?-theta:theta;
           const dx=step*Math.cos(angle),dz=-step*Math.sin(angle);
           if(dir<0){x-=dx;z-=dz}
@@ -268,12 +276,12 @@
           strips[i].shade.style.opacity=String(Math.min(.46,Math.abs(Math.sin(angle))*.31));
           if(dir>0){x+=dx;z+=dz}
         }
-        roll.style.opacity=String(t>.88?(1-t)/.12:1);
+        roll.style.opacity=String(t>.94?(1-t)/.06:1);
         if(t<1)rollFrame=requestAnimationFrame(paint);else{roll.remove();busy=false;rollFrame=0}
       }
       rollFrame=requestAnimationFrame(paint);
     }
-    bookHit.addEventListener('click',open);cue.addEventListener('click',()=>bookHit.click());
+    cue.addEventListener('click',open);
     close.addEventListener('click',shut);prev.addEventListener('click',()=>turn(-1));next.addEventListener('click',()=>turn(1));
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();shut()}else if(e.key==='ArrowRight'){e.preventDefault();turn(1)}else if(e.key==='ArrowLeft'){e.preventDefault();turn(-1)}});
     paper.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('a,button'))return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY};});
