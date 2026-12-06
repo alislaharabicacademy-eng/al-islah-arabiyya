@@ -17,7 +17,7 @@ function selectPaper(id){
  saved.value=id;
 }
 function populate(){
- saved.replaceChildren(new Option('புதிய வினாத்தாள்',''));
+ saved.replaceChildren(new Option('New Paper',''));
  for(const [id,data] of records)saved.add(new Option([data.fields.subject,data.fields.course,data.fields.date].join(' · '),id));
  saved.value=current;
 }
@@ -27,17 +27,17 @@ try{
  const papers=collection(db,'questionPapers');
  onAuthStateChanged(auth,async user=>{
   enable(false);records.clear();current='';populate();selectPaper('');
-  if(!user){status.textContent='வரைவைச் சேமிக்க ஆசிரியர் அல்லது அட்மின் லாகினில் நுழையவும்.';return}
+  if(!user){status.textContent='Sign in through the teacher or admin dashboard to save drafts.';return}
   try{
    const snapshot=await getDocs(teacher?query(papers,where('owner','==',teacher)):papers);
    if(auth.currentUser?.uid!==user.uid)return;
    snapshot.forEach(item=>records.set(item.id,item.data()));populate();enable(true);
-  }catch{status.textContent='வரைவுகளுக்கான அனுமதி கிடைக்கவில்லை. அகாடமி லாகினைச் சரிபார்க்கவும்.'}
+  }catch{status.textContent='Access to drafts is unavailable. Check your academy login.'}
  });
  saved.onchange=()=>{selectPaper(saved.value);status.textContent=''};
- copy.onclick=()=>{current='';revision=0;owner=teacher||'admin';saved.value='';status.textContent='நகல் தயாராக உள்ளது. மாற்றங்களைச் சேமிக்கவும்.'};
+ copy.onclick=()=>{current='';revision=0;owner=teacher||'admin';saved.value='';status.textContent='Copy ready. Save it as a new draft.'};
  save.onclick=async()=>{
-  const fields=capture();if(!fields.papertext.trim()||!fields.subject.trim())return alert('பாடமும் கேள்விகளும் தேவை.');
+  const fields=capture();if(!fields.papertext.trim()||!fields.subject.trim())return alert('Enter a subject and questions.');
   const ref=current?doc(papers,current):doc(papers);
   enable(false);
   try{
@@ -46,8 +46,8 @@ try{
     if(current){const snapshot=await tx.get(ref);if(snapshot.data()?.revision!==revision)throw Error('conflict')}
     tx.set(ref,entry);
    });
-   records.set(ref.id,entry);current=ref.id;revision=entry.revision;populate();status.textContent='வரைவு சேமிக்கப்பட்டது.';
-  }catch(e){status.textContent=e.message==='conflict'?'இந்த வரைவு மாற்றப்பட்டுள்ளது. நகலாகச் சேமிக்கவும்.':'சேமிக்க முடியவில்லை. இணைப்பையும் அனுமதியையும் சரிபார்க்கவும்.'}
+   records.set(ref.id,entry);current=ref.id;revision=entry.revision;populate();status.textContent='Draft saved.';
+  }catch(e){status.textContent=e.message==='conflict'?'This draft has changed. Save a copy.':'Unable to save. Check your connection and permissions.'}
   finally{enable(!!auth.currentUser)}
  };
-}catch{status.textContent='வரைவுச் சேவையைத் திறக்க முடியவில்லை.'}
+}catch{status.textContent='The draft service is unavailable.'}
