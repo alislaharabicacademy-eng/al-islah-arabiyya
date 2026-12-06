@@ -1,3 +1,5 @@
+import {mountHomepageFeatures} from './homepage-features.js';
+mountHomepageFeatures();
 /* Shared, read-only published Academy customisations for all public pages. */
 import {loadSiteSettings} from './site-settings.js';
 const $=selector=>document.querySelector(selector);
