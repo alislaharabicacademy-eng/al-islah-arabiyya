@@ -1,3 +1,4 @@
+import {initHomepageFeatures} from './homepage-features.js';
 import {doc,getDoc,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {SITE_DEFAULTS,normalizeSiteSettings,resetSiteSettingsCache} from './site-settings.js';
 import {isVerifiedAcademyAdmin} from './academy-admin-access.js';
@@ -48,6 +49,7 @@ async function loadImage(file,kind){
 export function initSiteSettingsAdmin({db,auth}){
  const form=$('siteSettingsForm');
  if(!form)return {load:async()=>{}};
+ const features=initHomepageFeatures({db,auth});
  const status=$('siteSettingsStatus');
  const state={photoData:'',signatureData:'',oldSignatureData:''};
  const reference=doc(db,'siteSettings','public');
@@ -70,6 +72,7 @@ export function initSiteSettingsAdmin({db,auth}){
   $('siteSignatureAuthorised').checked=false;
  }
  async function load(){
+  features.load();
   if(!auth.currentUser||!auth.currentUser.emailVerified)return;
   say('Loading saved website settings…');
   try{
