@@ -72,6 +72,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/teacherAccess/$(teacherId)).data.email == request.auth.token.email;
     }
 
+    match /questionPapers/{paperId} {
+      allow read: if isAdmin() || signedInTeacher(resource.data.owner);
+      allow create: if (isAdmin() || signedInTeacher(request.resource.data.owner))
+        && request.resource.data.owner is string && request.resource.data.fields is map
+        && request.resource.data.revision == 1 && request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || signedInTeacher(resource.data.owner))
+        && request.resource.data.owner == resource.data.owner && request.resource.data.fields is map
+        && request.resource.data.revision == resource.data.revision + 1 && request.resource.data.updatedAt == request.time;
+    }
+
     // Both verified Master Admin accounts can manage ordinary admin grants.
     // Both reserved Master emails are excluded from grant edits/revocation;
     // no ordinary admin can promote themselves to Master.
