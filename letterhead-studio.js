@@ -197,6 +197,74 @@ function displayDate(dateValue){
   : current().emptyDate;
 }
 function text(id,value){$(id).textContent=value;}
+
+/* Paginate the same measured A4 layout for both screen and print. */
+form.letterBody.maxLength=50000;
+const sourcePaper=$('paper');
+const surface=sourcePaper.parentElement;
+const pageStack=document.createElement('div');pageStack.id='letterPages';surface.append(pageStack);
+sourcePaper.hidden=true;
+const paginationStyle=document.createElement('style');
+paginationStyle.textContent=`
+ #letterPages{display:grid;gap:20px;justify-items:center;--letter-scale:1}
+ #letterPages .letter-sheet{width:210mm;height:297mm;position:relative;zoom:var(--letter-scale)}
+ #letterPages .paper{width:210mm!important;max-width:none!important;height:297mm!important;min-height:297mm!important;margin:0!important;padding:17mm 17mm 15mm!important;overflow:hidden!important;display:flex!important;flex-direction:column!important}
+ #letterPages .paper::before{inset:8mm}
+ #letterPages .masthead img{width:78px;height:78px}
+ #letterPages .branding h2{font-size:28px}
+ #letterPages .branding .contact{font-size:12px}
+ #letterPages .meta{margin-bottom:24px;flex-wrap:nowrap}
+ #letterPages .paper{font-size:15px}
+ #letterPages .letter-body{font-size:16px}
+ #letterPages .paper[data-language=ar] .letter-body{font-size:19px}
+ #letterPages .letter-content{padding-top:28px;flex:1 1 auto;min-height:0}
+ #letterPages .letter-body{min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}
+ #letterPages .paper-footer{flex:none;margin-top:22px;align-items:center}
+ #letterPages .masthead,#letterPages .gold-rule{flex:none}
+ #letterPages .paper-number{white-space:nowrap;font-size:10px}
+ #letterPages .continuation .letter-content{padding-top:22px}
+ #letterPages .continuation .signoff{break-inside:avoid}
+ @media print{#letterPages{display:block!important;--letter-scale:1!important}#letterPages .letter-sheet{zoom:1!important;width:210mm;height:297mm;break-after:page;page-break-after:always}#letterPages .letter-sheet:last-child{break-after:auto;page-break-after:auto}#letterPages .paper{border:0!important;box-shadow:none!important}}
+`;document.head.append(paginationStyle);
+function scalePreview(){const width=surface.clientWidth;if(!width)return;const css=getComputedStyle(surface);const available=width-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);pageStack.style.setProperty('--letter-scale',String(Math.min(1,Math.max(.1,available/(210*96/25.4)))))}
+if('ResizeObserver'in window)new ResizeObserver(scalePreview).observe(surface);
+function makePage(first){
+ const sheet=document.createElement('div');sheet.className='letter-sheet';
+ const paper=sourcePaper.cloneNode(true);paper.hidden=false;paper.removeAttribute('id');paper.classList.toggle('continuation',!first);
+ const lookup={};for(const node of paper.querySelectorAll('[id]')){lookup[node.id]=node;node.removeAttribute('id')}
+ if(!first){paper.querySelector('.meta').hidden=true;lookup.pvTo.hidden=true;lookup.subjectRow.hidden=true;lookup.pvGreeting.hidden=true}
+ lookup.pvBody.textContent='';lookup.pvClosing.hidden=true;lookup.letterSignoff.hidden=true;
+ const number=document.createElement('span');number.className='paper-number';paper.querySelector('.paper-footer').append(number);
+ sheet.append(paper);pageStack.append(sheet);
+ return {sheet,paper,lookup,body:lookup.pvBody,number};
+}
+function fits(p){const content=p.paper.querySelector('.letter-content'),footer=p.paper.querySelector('.paper-footer');const last=p.lookup.letterSignoff.hidden?(p.lookup.pvClosing.hidden?p.body:p.lookup.pvClosing):p.lookup.letterSignoff;return last.getBoundingClientRect().bottom<=footer.getBoundingClientRect().top-2}
+function paginate(){
+ if(!isAuthorized||$('workspace').hidden)return;
+ scalePreview();pageStack.replaceChildren();
+ const value=val('letterBody')||current().emptyBody;
+ // Grapheme boundaries preserve Tamil/Arabic combining characters.
+ const pieces=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(letterLang,{granularity:'grapheme'}).segment(value),x=>x.segment):Array.from(value);
+ const pages=[];let cursor=0,p=makePage(true);pages.push(p);
+ while(cursor<pieces.length){
+  let low=0,high=pieces.length-cursor;
+  while(low<high){const mid=Math.ceil((low+high)/2);p.body.textContent=pieces.slice(cursor,cursor+mid).join('');if(fits(p))low=mid;else high=mid-1}
+  if(low===0){if(cursor===0&&pages.length===1){p=makePage(false);pages.push(p);continue}low=1}
+  if(cursor+low<pieces.length){let cut=low;while(cut>Math.max(1,low-100)&&! /\s/u.test(pieces[cursor+cut-1]))cut--;if(cut>Math.max(1,low-100))low=cut}
+  p.body.textContent=pieces.slice(cursor,cursor+low).join('');cursor+=low;
+  if(cursor<pieces.length){p=makePage(false);pages.push(p)}
+ }
+ function closePage(page){page.lookup.pvClosing.hidden=sourcePaper.querySelector('#pvClosing').hidden;page.lookup.letterSignoff.hidden=false}
+ closePage(p);
+ if(!fits(p)){p.lookup.pvClosing.hidden=true;p.lookup.letterSignoff.hidden=true;p=makePage(false);pages.push(p);closePage(p)}
+ pages.forEach((page,i)=>{page.number.textContent=(i+1)+' / '+pages.length;page.paper.setAttribute('aria-label','Official letter, page '+(i+1)+' of '+pages.length)});
+ const hint=document.querySelector('.preview-header span');if(hint)hint.textContent=current().previewHint+' · '+pages.length+' page'+(pages.length===1?'':'s');
+}
+let pageFrame=0;
+function schedulePagination(){cancelAnimationFrame(pageFrame);pageFrame=requestAnimationFrame(paginate)}
+window.addEventListener('beforeprint',paginate);
+document.fonts?.ready.then(schedulePagination);
+
 function refresh(){
  const t=current();
  text('pvDate',displayDate(val('letterDate')));
@@ -235,8 +303,8 @@ function refresh(){
  if(!required)text('status',t.statusRequired);
  else if(includeSignature&&!hasSignature)text('status',t.statusSignature);
  else if(includeSignature&&!settings?.principal?.name)text('status',t.statusPrincipal);
- else if(val('letterBody').length>2200)text('status',t.statusLong);
  else text('status',includeSignature?t.statusReady:t.statusUnsignedReady);
+ schedulePagination();
 }
 function changeLanguage(next){
  if(!LANGUAGES[next])return;
@@ -312,6 +380,7 @@ $('printLetter').addEventListener('click',async()=>{
   await Promise.all([waitForImage($('pvSignature')),waitForImage(document.querySelector('.masthead img')),document.fonts?.ready||Promise.resolve()]);
   const previousTitle=document.title;
   document.title='Official Letter - '+val('letterSubject').slice(0,65).replace(/[\\/:*?"<>|]/g,'');
+  paginate();
   window.print();
   setTimeout(()=>{document.title=previousTitle;refresh();},1000);
  }catch(error){
@@ -342,7 +411,7 @@ async function start(){
     const s=await loadSiteSettings({fresh:true});
     if(!isAuthorized)return;
     useSettings(s);
-    $('gate').hidden=true;$('workspace').hidden=false;$('notice').hidden=false;
+    $('gate').hidden=true;$('workspace').hidden=false;$('notice').hidden=false;schedulePagination();
    }catch(error){showGate('Could not load Academy Settings. Please retry from Admin Dashboard.');}
   },()=>showGate('Authentication could not be verified'));
  }catch(error){showGate('Cannot connect to the Academy. Check your internet connection.');}
