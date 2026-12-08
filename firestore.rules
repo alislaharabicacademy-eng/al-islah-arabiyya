@@ -72,6 +72,48 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/teacherAccess/$(teacherId)).data.email == request.auth.token.email;
     }
 
+    function quizUser() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    match /quizProfiles/{email} {
+      allow get: if isAdmin() || (quizUser() && request.auth.token.email == email);
+      allow create: if quizUser() && request.auth.token.email == email
+        && request.resource.data.keys().hasOnly(['name','age','town','shareName'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+        && request.resource.data.age is int && request.resource.data.age >= 1 && request.resource.data.age <= 120
+        && request.resource.data.town is string && request.resource.data.town.size() > 0 && request.resource.data.town.size() <= 100
+        && request.resource.data.shareName is bool;
+    }
+    match /quizDays/{day} {
+      function schedule() { return get(/databases/$(database)/documents/quizDays/$(day)).data; }
+      function activeDay() { return request.time >= schedule().opens && request.time < schedule().closes; }
+      function ownAttempt() {
+        return get(/databases/$(database)/documents/quizDays/$(day)/attempts/$(request.auth.token.email)).data;
+      }
+      allow read: if true;
+      allow create: if isAdmin();
+      match /parts/{part} {
+        allow create: if isAdmin();
+        allow get: if isAdmin() || (request.time >= schedule().closes)
+          || (quizUser() && ownAttempt().started <= request.time
+            && (part == 'question' || ownAttempt().choice >= 0
+              || request.time >= ownAttempt().started + duration.value(15,'s')));
+      }
+      match /attempts/{email} {
+        allow get: if isAdmin() || (quizUser() && request.auth.token.email == email);
+        allow list: if isAdmin();
+        allow create: if quizUser() && request.auth.token.email == email && activeDay()
+          && exists(/databases/$(database)/documents/quizProfiles/$(email))
+          && request.resource.data.keys().hasOnly(['started','choice'])
+          && request.resource.data.started == request.time && request.resource.data.choice == -1;
+        allow update: if quizUser() && request.auth.token.email == email && activeDay()
+          && resource.data.choice == -1 && request.time < resource.data.started + duration.value(15,'s')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['choice'])
+          && request.resource.data.choice is int && request.resource.data.choice >= 0 && request.resource.data.choice < 4;
+      }
+    }
+
     match /questionPapers/{paperId} {
       allow read: if isAdmin() || signedInTeacher(resource.data.owner);
       allow create: if (isAdmin() || signedInTeacher(request.resource.data.owner))
