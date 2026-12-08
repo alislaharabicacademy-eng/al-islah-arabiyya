@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import { getFirestore, doc, collection, getDocFromServer as read, getDocs, query, where, setDoc, updateDoc, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { getFirestore, doc, collection, getDocFromServer as read, getDocs, setDoc, updateDoc, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, visible) => { $(id).hidden = !visible; };
@@ -32,10 +32,10 @@ for (const key of letters) {
   label.textContent = key; input.name = key; input.required = true;
   label.append(input); $('options').append(label);
 }
-$('reportDay').value = $('publish').elements.day.value = today();
-const prevMonth = new Date(today().slice(0,7)+'-01T00:00:00Z');
-prevMonth.setUTCDate(0);
-$('month').max = $('month').value = prevMonth.toISOString().slice(0,7);
+$('publish').elements.day.value = today();
+const yesterday = new Date(today()+'T00:00:00Z');
+yesterday.setUTCDate(yesterday.getUTCDate()-1);
+$('reportDay').value = yesterday.toISOString().slice(0,10);
 onAuthStateChanged(auth, async user => {
   show('login',!user); show('logout',!!user);
   if (!user) { notice('உங்கள் Google கணக்கில் உள்நுழையுங்கள்.'); return; }
@@ -63,7 +63,7 @@ let playDay;
 async function player() {
   playDay = today();
   $('greeting').textContent = 'அஸ்ஸலாமு அலைக்கும், '+person.name;
-  show('play',true); show('monthly',true);
+  show('play',true);
   const [day, entry] = await Promise.all([read(dayRef(playDay)),read(attempt(playDay))]);
   if (!day.exists()) { $('prompt').textContent = 'இன்றைய கேள்வி இன்னும் வெளியாகவில்லை.'; return; }
   if (entry.exists()) return renderAttempt(entry.data());
@@ -122,8 +122,13 @@ handle('publish','submit',async()=>{
   batch.set(part(day,'answer'),{key:letters.indexOf(f.get('key'))});
   await batch.commit(); notice(day+' · க்விஸ் சேமிக்கப்பட்டது.');
 });
+function clearReport() {
+  show('copy',false); $('posters').replaceChildren();
+  $('results').replaceChildren(); $('totals').textContent=''; channelText='';
+}
+$('reportDay').addEventListener('input',clearReport);
 handle('report','click',async()=>{
-  show('copy',false); $('results').replaceChildren(); $('totals').textContent='';
+  clearReport();
   const day=$('reportDay').value;
   const [keyDoc,qDoc,entries]=await Promise.all([read(part(day,'answer')),read(part(day,'question')),getDocs(collection(dayRef(day),'attempts'))]);
   if(!keyDoc.exists()) {notice('இந்தத் தேதியில் கேள்வி இல்லை.');return;}
@@ -133,41 +138,30 @@ handle('report','click',async()=>{
     const p=(await read(profile(entry.id))).data(), idx=entry.data().choice;
     return {p,email:entry.id,idx};
   }));
+  if(day!==$('reportDay').value) return;
   rows.sort((a,b)=>Number(b.idx===key)-Number(a.idx===key));
   for(const {p,email,idx} of rows) {
     if(idx===key) { correct++; if(p.shareName) winners.push(p.name); }
     const li=document.createElement('li');
     li.textContent=[idx===key?'✓ சரி':idx<0?'பதில் இல்லை':'✗ தவறு',p.name,email,p.age,p.town,q.options[idx]].filter(Boolean).join(' · ');
-    if(day.slice(0,7)<today().slice(0,7)) {
-      const card=document.createElement('button'); card.textContent='மாதாந்திர PNG';
-      card.onclick=async()=>{ card.disabled=true; try { await monthlyCard(day.slice(0,7),email,p.name); }
-        catch(e){notice(e.message);} finally{card.disabled=false;} };
-      li.append(' ',card);
-    }
     $('results').append(li);
   }
   $('totals').textContent='பங்கேற்பு '+rows.length+' · சரியான பதில்கள் '+correct;
   channelText=['Al Islah Arabic Academy',day,q.text,'சரியான விடை — '+q.options[key],'சரியாகப் பதிலளித்தவர்கள்: '+correct,...winners].join('\n');
+  if(day<today()) {
+    const pages=Math.max(1,Math.ceil(winners.length/10));
+    for(let page=0;page<pages;page++) {
+      const button=document.createElement('button');
+      button.textContent='ஸ்டேட்டஸ் படம் பதிவிறக்கு'+(pages>1?' · '+(page+1)+'/'+pages:'');
+      button.onclick=()=>statusCard(day,q.options[key],correct,winners.slice(page*10,page*10+10),page+1,pages)
+        .catch(()=>notice('படத்தை உருவாக்க இயலவில்லை. மீண்டும் முயலவும்.'));
+      $('posters').append(button);
+    }
+  }
   show('copy',day<today()); notice('முடிவுகள் · '+day);
 });
 handle('copy','click',async()=>{await navigator.clipboard.writeText(channelText);notice('சேனலில் பகிர முடிவு நகலெடுக்கப்பட்டது.');});
-handle('download','click',()=>monthlyCard($('month').value,auth.currentUser.email,person.name));
-async function monthlyCard(month,email,name) {
-  if(!month || month>=today().slice(0,7)) throw Error('நிறைவடைந்த மாதத்தைத் தேர்வு செய்யவும்');
-  const start=Date.parse(month+'-01T00:00:00+05:30');
-  const next=new Date(month+'-01T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
-  const end=Date.parse(next.toISOString().slice(0,10)+'T00:00:00+05:30');
-  const days=await getDocs(query(collection(db,'quizDays'),where('opens','>=',Timestamp.fromMillis(start)),where('opens','<',Timestamp.fromMillis(end))));
-  const scores=await Promise.all(days.docs.map(async d=>{
-    const a=await read(doc(dayRef(d.id),'attempts',email));
-    if(!a.exists()) return null;
-    return Number(a.data().choice===(await read(part(d.id,'answer'))).data().key);
-  }));
-  const played=scores.filter(s=>s!==null);
-  if(!played.length) {notice('அந்த மாதத்தில் உங்கள் பங்கேற்பு இல்லை.');return;}
-  await statusCard(name,month,played.reduce((a,b)=>a+b,0),days.size,played.length);
-}
-async function statusCard(name,month,score,total,played) {
+async function statusCard(day,answer,correct,names,page,pages) {
   const canvas=document.createElement('canvas'); canvas.width=1080;canvas.height=1920;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#0b362e';ctx.fillRect(0,0,1080,1920);
@@ -179,15 +173,16 @@ async function statusCard(name,month,score,total,played) {
     ctx.fillStyle=color;ctx.textAlign='center';ctx.font='600 '+size+'px '+font;ctx.fillText(value,540,y,900);
   }
   line('Al Islah Arabic Academy',525,62,'#f2dc9d');
-  line('தினசரி க்விஸ்',715,54,'#fffcf2');
-  line(new Intl.DateTimeFormat('ta-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00Z')),808,42,'#e5cf96');
-  line(name,1020,88,'#fffaf0');
-  line('சரியான பதில்கள்',1200,46,'#f2dc9d');
-  line(String(score),1370,148,'#ffffff');
-  line('பங்கேற்ற நாட்கள்  '+played+' / '+total,1530,45,'#fffaf0');
-  line('மாஷா அல்லாஹ்!',1680,48,'#e5cf96');
+  line('தினசரி க்விஸ் முடிவுகள்',645,64,'#fffaf0');
+  line(day.split('-').reverse().join('/'),735,48,'#e5cf96');
+  line('சரியான விடை · '+answer,850,54,'#ffffff');
+  line('சரியாகப் பதிலளித்தவர்கள் · '+correct,960,48,'#f2dc9d');
+  names.forEach((name,index)=>line(name,1060+index*70,48,'#fffaf0'));
+  if(!correct) line('பங்கேற்ற அனைவருக்கும் நன்றி',1190,46,'#fffaf0');
+  if(correct && !names.length) line('பாராட்டுகள்!',1190,54,'#fffaf0');
+  if(pages>1) line(page+' / '+pages,1800,34,'#e5cf96');
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   const url=URL.createObjectURL(blob), link=document.createElement('a');
-  link.href=url;link.download='Al-Islah-Quiz-'+month+'.png';link.click();
+  link.href=url;link.download='Al-Islah-Quiz-'+day+'-'+page+'.png';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),60000);notice('ஸ்டேட்டஸ் படம் தயாராகிவிட்டது.');
 }
