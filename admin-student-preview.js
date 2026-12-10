@@ -1,3 +1,9 @@
+import {isVerifiedMasterAdmin} from './admin-role-status.js';
+import {attachAcademyInbox} from './academy-notices-inbox.js';
+import {mountLearningStudent} from './academy-learning.js?v=100-live-course';
+import {mountLiveClassInbox} from './academy-live-classes.js?v=100';
+import {attachPersonalIdCard} from './id-card-personal.js';
+import {createCompetitionCertificatePdf,downloadExamBlob,safePdfName} from './exam-documents.js';
 import {collection,doc,getDoc,getDocs,addDoc,query,where,limit,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import {photoAvatar} from './profile-photo.js';
 import {validFeeLedger} from './fee-ledger-utils.js';
@@ -191,8 +197,9 @@ export function initAdminStudentPreview({auth,db,renderPrivateFeeLedger,onLogout
     if(selectRequest!==generation||auth.currentUser?.uid!==user.uid)return;
     if(!student.exists())throw Error('Student record no longer exists.');
     const teachingAssignments=studentTeachingAssignments(student.data(),teachers.docs.map(d=>({...d.data(),id:d.id})));
-    const view=render(student.data(),selected,access.exists()?access.data():null,exams.docs,teachingAssignments);
+    const grant=access.exists()?access.data():null;const master=await isVerifiedMasterAdmin(db,user);if(selectRequest!==generation||auth.currentUser?.uid!==user.uid)return;const view=render(student.data(),selected,grant,exams.docs,master&&grant?grant.teachingAssignments||[]:teachingAssignments);
     mountStudentMeetingLinks({db,id:selected,access:student.data(),courseName:student.data().course,container:view.card,slots:view.meetingSlots,isCurrent:()=>selectRequest===generation&&auth.currentUser?.uid===user.uid});
+    if(master&&grant){const current=()=>selectRequest===generation&&auth.currentUser?.uid===user.uid;const heading=document.createElement('h4');heading.textContent='Master Admin · Student portal access';view.card.append(heading);const mount=(title,fn)=>{const section=document.createElement('section');section.className='exam-card';const label=document.createElement('h4');label.textContent=title;section.append(label);view.card.append(section);Promise.resolve().then(()=>{if(current())return fn(section)}).catch(e=>{if(current())line(section,'Unavailable: '+e.message)})};mount('Announcements',container=>attachAcademyInbox({db,kind:'student',id:selected,container,isCurrent:current}));mount('Learning Centre',container=>mountLearningStudent({db,id:selected,container,isCurrent:current,access:grant,resultCount:exams.docs.filter(d=>d.data().published===true).length}));mount('Live Classes',container=>mountLiveClassInbox({db,id:selected,kind:'student',container,isCurrent:current}));mount('Student ID Card',container=>attachPersonalIdCard({db,kind:'student',holderId:selected,container,isCurrent:current}));for(const cert of grant.competitionCertificates||[]){if(!/^COMP-[A-F0-9]{20}$/.test(String(cert.id||'')))continue;const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Download certificate · '+(cert.eventName||cert.id);b.onclick=async()=>{if(!current()||!await isVerifiedMasterAdmin(db,user))return;try{downloadExamBlob(await createCompetitionCertificatePdf(cert),'Competition_'+safePdfName(cert.studentName)+'_'+cert.id+'.pdf')}catch(e){status.textContent=e.message}};view.card.append(b)}}
     details.hidden=false;
     status.textContent='✓ Read-only student preview opened. Access recorded in the Academy security audit.';
    }catch(error){
