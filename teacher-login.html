@@ -141,7 +141,7 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 <h3 id="previewName" class="preview-teacher-name">Teacher</h3>
 <div class="stats"><div class="stat"><strong id="previewClassCount">0</strong><small>Assigned Classes</small></div><div class="stat"><strong id="previewSubjectCount">0</strong><small>Assigned Subjects</small></div></div>
 <h3 class="preview-heading">📚 Assigned Classes &amp; Subjects</h3>
-<div id="previewAssignments"></div><a class="button" id="adminTeacherAttendance" hidden>Mark attendance as Master Admin</a>
+<div id="previewAssignments"></div><button id="fullTeacherView" type="button" hidden>Open full teacher dashboard (Master Admin)</button><a class="button" id="adminTeacherAttendance" hidden>Mark attendance as Master Admin</a>
 <p class="hint">Preview remains read-only. Verified Master Admins can open the separate attendance entry screen using their own account.</p>
 </div>
 <div class="actions preview-actions"><a class="button" href="admin.html">↗ Open Admin Panel</a><button id="adminPreviewSwitchMode" class="secondary" type="button" hidden>⇄ My Teacher / Administration</button><button id="adminPreviewLogout" class="secondary" type="button">Sign Out</button></div>
@@ -242,7 +242,7 @@ async function showAdminTeacherPreview(user,version){
     const assignments=Array.isArray(roster.assignments)?roster.assignments:
      (Array.isArray(teacher.assignments)?teacher.assignments:[]);
     $('previewName').textContent=teacher.name||'Teacher';
-    renderPreviewAssignments(assignments);const mark=$('adminTeacherAttendance');mark.hidden=!canMark;mark.href='teacher-attendance.html?id='+encodeURIComponent(selected)+'&admin=1';
+    renderPreviewAssignments(assignments);const mark=$('adminTeacherAttendance');mark.hidden=!canMark;const full=$('fullTeacherView');full.hidden=!canMark;full.onclick=async()=>{try{if(!await isVerifiedMasterAdmin(db,user))throw Error('Master Admin required');const grant=await getDoc(doc(db,'teacherAccess',selected));if(!grant.exists())throw Error('Teacher access missing');await showPersonalTeacherDashboard(user,version,{id:selected,profile:grant.data()},{adminView:true});}catch(e){$('previewStatus').textContent=friendlyError(e)}};mark.href='teacher-attendance.html?id='+encodeURIComponent(selected)+'&admin=1';
     $('previewDetails').hidden=false;
     $('previewStatus').textContent='Read-only live preview. Access recorded in the security audit.';
    };
@@ -335,23 +335,23 @@ function renderPersonalAssignments(assignments){
   row.append(title,details);root.append(row);
  }
 }
-async function showPersonalTeacherDashboard(user,version,linked,{dual=false}={}){
+async function showPersonalTeacherDashboard(user,version,linked,{dual=false,adminView=false}={}){
  if(!linked||!user?.emailVerified)throw Error('Approved teacher profile required.');
  const {id,profile}=linked;
- if(normalizeEmail(profile.email)!==normalizeEmail(user.email))
+ if(adminView?!await isVerifiedMasterAdmin(db,user):normalizeEmail(profile.email)!==normalizeEmail(user.email))
   throw Error('Teacher account email does not match the signed-in Google account.');
  stopLiveView();
  if(version!==checkVersion||auth.currentUser?.uid!==user.uid)return;
  $('teacherName').textContent=profile.name||user.displayName||'Teacher';
- $('teacherEmail').textContent=dual?'My approved Teacher Profile · Administrator access available':user.email||'';
+ $('teacherEmail').textContent=adminView?'Master Admin view · '+profile.email:dual?'My approved Teacher Profile · Administrator access available':user.email||'';
  const avatar=$('teacherAvatar');avatar.replaceChildren();
- if(user.photoURL){
+ if(user.photoURL&&!adminView){
   const img=document.createElement('img');img.src=user.photoURL;img.alt='';
   img.referrerPolicy='no-referrer';avatar.append(img);
  }else avatar.textContent='👩‍🏫';
  renderPersonalAssignments([]);
  const link=new URL('teacher-attendance.html',location.href);
- link.searchParams.set('id',id);
+ link.searchParams.set('id',id);if(adminView)link.searchParams.set('admin','1');
  $('attendanceLink').href=link.href;
  $('paperStudio').href='question-paper.html?teacher='+encodeURIComponent(id);
  $('myTeacherSwitchMode').hidden=!dual;
@@ -373,7 +373,7 @@ async function showPersonalTeacherDashboard(user,version,linked,{dual=false}={})
  };
  liveViewSubscriptions.push(onSnapshot(doc(db,'teacherAccess',id),snapshot=>{
   if(!stillCurrent())return;
-  if(!snapshot.exists()||normalizeEmail(snapshot.data().email)!==normalizeEmail(user.email)){
+  if(!snapshot.exists()||(!adminView&&normalizeEmail(snapshot.data().email)!==normalizeEmail(user.email))){
    accessEnded();return;
   }
   $('teacherName').textContent=snapshot.data().name||'Teacher';
