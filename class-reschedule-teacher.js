@@ -35,7 +35,7 @@ export function initTeacherReschedules({db, auth, teacherId, teacher, assignment
     return requests.find(r => r.originalDate === date && isSameClass(r, assignment) && isLockedRequest(r));
   }
   async function submitRequest(assignment, originalDate, proposedDate, proposedTime, reason, button) {
-    if (!eligible(assignment) || !classDate(originalDate) || originalDate < getToday()) throw Error('Choose an assigned class and today or a future original date.');
+    if (!eligible(assignment) || !classDate(originalDate)) throw Error('Choose an assigned class and original date.');
     if (proposedDate && !canConfirmDate(originalDate, proposedDate)) throw Error('The makeup date must be after the original class date.');
     if (Boolean(proposedDate) !== Boolean(proposedTime)) throw Error('Enter both proposed date and time, or leave both blank.');
     if (reason.trim().length < 5 || reason.length > 500) throw Error('Give a reason of 5–500 characters.');
@@ -44,7 +44,10 @@ export function initTeacherReschedules({db, auth, teacherId, teacher, assignment
     try {
       const day = await getDoc(doc(db, 'teacherAttendance', teacherId, 'days', originalDate));
       const record = {course:assignment.course, batch:assignment.batch||'',subject:assignment.subject};
-      if (originalAlreadyMarked(day.data()?.subjects, record)) throw Error('Attendance was already submitted for this original class date.');
+      const saved=day.data()?.subjects||{};
+      const existing=saved[classKey(record.course,record.batch,record.subject)]||(!['maktab','childrens-quran-maktab'].includes(record.course)&&saved[record.subject]);
+      if(originalDate<getToday()&&!(existing?.status==='leave'&&existing.leaveStatus==='approved'&&existing.makeupRequested===true))throw Error('Past dates require an approved leave and an Admin makeup request.');
+      if (originalAlreadyMarked(saved, record)) throw Error('Attendance was already submitted for this original class date.');
       await addDoc(requestsRef, {
         teacherId, teacherName:String(teacher.name||'Teacher'), teacherEmail:String(auth.currentUser?.email||''),
         course:assignment.course, courseName:assignment.courseName||assignment.course, batch:assignment.batch||'',
@@ -65,9 +68,9 @@ export function initTeacherReschedules({db, auth, teacherId, teacher, assignment
     assignments.forEach((item,i) => { if(eligible(item))picker.add(new Option(label(item),String(i))); });
     const date = input('date',getToday()),proposed = input('date'),time = input('time'),reason = document.createElement('textarea');
     reason.rows = 3;reason.maxLength = 500;reason.placeholder = 'Why can you not conduct the original class?';
-    date.min = getToday();
+    
     proposed.min = getToday();
-    date.onchange = () => { proposed.min = date.value; if(proposed.value && proposed.value <= date.value) proposed.value=''; };
+    date.onchange = () => { proposed.min = date.value>getToday()?date.value:getToday(); if(proposed.value && proposed.value <= date.value) proposed.value=''; };
     wrap.append(field('Assigned Class / Subject',picker),field('Original Class Date',date),
       field('Proposed Makeup Date (optional)',proposed),field('Proposed New Time (optional)',time),field('Reason for Postponement',reason));
     const submit = el('button','🟠 Submit for Admin Approval');
