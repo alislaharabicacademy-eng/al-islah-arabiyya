@@ -1,5 +1,5 @@
-import {collection,doc,getDocs,getDoc,query,where,documentId,runTransaction,FieldPath,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import {isSameClass,findMakeupRecord} from './class-reschedule-utils.js';
+import {collection,doc,getDocs,getDocsFromServer,getDoc,query,where,documentId,runTransaction,FieldPath,serverTimestamp,arrayUnion,Timestamp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import {isSameClass,findMakeupRecord,isLockedRequest} from './class-reschedule-utils.js';
 export function initTeacherLeaveAdmin({db,auth,allow}){
  const $=id=>document.getElementById(id),root=$('teacherLeaveCards'),status=$('teacherLeaveStatus'),month=$('teacherLeaveMonth'),refresh=$('teacherLeaveRefresh');
  const now=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());
@@ -7,15 +7,46 @@ export function initTeacherLeaveAdmin({db,auth,allow}){
  const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n};
  const dateLabel=d=>d.split('-').reverse().join('/');
  let version=0;
+ const reviewed=rec=>['approved','rejected'].includes(rec?.leaveStatus);
+ const matches=(req,row)=>req.originalDate===row.day&&(row.key===null||isSameClass(req,row.rec));
  async function mutate(row,decision){
   if(!allow()||!auth.currentUser)throw Error('Admin access required');
-  const ref=doc(db,'teacherAttendance',row.teacherId,'days',row.day);
+  const user=auth.currentUser,ref=doc(db,'teacherAttendance',row.teacherId,'days',row.day);
+  const reversing=['reset','cancel_makeup'].includes(decision);
+  let related=[];
+  if(reversing){
+   // Fail closed when a postponement may already be pending, approved or completed.
+   const snap=await getDocsFromServer(collection(db,'classRescheduleRequests',row.teacherId,'requests'));
+   related=snap.docs.filter(d=>matches(d.data(),row));
+   if(related.some(d=>isLockedRequest(d.data())))throw Error('An active or approved class reschedule exists. Review it in Class Postponement first.');
+  }
   await runTransaction(db,async tx=>{
+   if(!allow()||auth.currentUser?.uid!==user.uid)throw Error('Admin access required');
    const snap=await tx.get(ref),data=snap.data(),rec=row.key===null?data:data?.subjects?.[row.key];
    if(rec?.status!=='leave')throw Error('Leave record has changed. Refresh.');
-   if(decision==='makeup'&&(rec.leaveStatus!=='approved'||row.key===null))throw Error('Approve subject-wise leave first.');
-   if(decision!=='makeup'&&['approved','rejected'].includes(rec.leaveStatus))throw Error('Leave already reviewed. Refresh.');
-   const fields=decision==='makeup'?{makeupRequested:true,makeupRequestedAt:serverTimestamp()}:{leaveStatus:decision,leaveReviewedAt:serverTimestamp(),leaveReviewedBy:auth.currentUser.email||''};
+   if(reversing){
+    if(rec.leaveStatus!==row.rec.leaveStatus||Boolean(rec.makeupRequested)!==Boolean(row.rec.makeupRequested))throw Error('Leave record has changed. Refresh.');
+    for(const req of related){
+     const fresh=await tx.get(doc(db,'classRescheduleRequests',row.teacherId,'requests',req.id));
+     if(isLockedRequest(fresh.data()))throw Error('An active class reschedule exists. Review it first.');
+    }
+   }
+   let fields;
+   if(decision==='reset'||decision==='cancel_makeup'){
+    if(decision==='reset'&&!reviewed(rec))throw Error('Leave is already pending.');
+    if(decision==='cancel_makeup'&&!rec.makeupRequested)throw Error('No makeup request to cancel.');
+    const history={action:decision,actorUid:user.uid,at:Timestamp.now(),previousLeaveStatus:rec.leaveStatus||'pending',previousMakeupRequested:!!rec.makeupRequested,previousReviewedAt:rec.leaveReviewedAt||null,previousReviewedBy:rec.leaveReviewedBy||'',previousMakeupRequestedAt:rec.makeupRequestedAt||null};
+    fields={makeupRequested:false,makeupRequestedAt:null,leaveResetHistory:arrayUnion(history),leaveLastResetAt:serverTimestamp(),leaveLastResetBy:user.uid};
+    if(decision==='reset')Object.assign(fields,{leaveStatus:'pending',leaveReviewedAt:null,leaveReviewedBy:''});
+   }else if(decision==='makeup'){
+    if(rec.leaveStatus!=='approved'||row.key===null)throw Error('Approve subject-wise leave first.');
+    if(rec.makeupRequested)throw Error('Makeup already requested.');
+    fields={makeupRequested:true,makeupRequestedAt:serverTimestamp()};
+   }else{
+    if(!['approved','rejected'].includes(decision))throw Error('Invalid decision.');
+    if(reviewed(rec))throw Error('Leave already reviewed. Refresh.');
+    fields={leaveStatus:decision,leaveReviewedAt:serverTimestamp(),leaveReviewedBy:user.email||''};
+   }
    if(row.key===null)tx.update(ref,fields);
    else tx.update(ref,...Object.entries(fields).flatMap(([k,v])=>[new FieldPath('subjects',row.key,k),v]));
   });
@@ -33,7 +64,7 @@ export function initTeacherLeaveAdmin({db,auth,allow}){
     if(!rows.length)return rows;
     let requests;try{const res=await getDocs(collection(db,'classRescheduleRequests',t.id,'requests'));requests=res.docs.map(d=>({...d.data(),id:d.id}));}catch{requests=null}
     for(const row of rows){
-     row.requestKnown=requests!==null;row.request=requests?.filter(r=>r.originalDate===row.day&&isSameClass(r,row.rec)).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))[0];
+     row.requestKnown=requests!==null;const matching=requests?.filter(r=>matches(r,row))||[];row.activeReschedule=matching.some(isLockedRequest);row.request=matching.sort((a,b)=>Number(isLockedRequest(b))-Number(isLockedRequest(a))||(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))[0];
      if(row.request?.status==='approved'&&row.request.confirmedDate){
       try{const d=await getDoc(doc(db,'teacherAttendance',t.id,'days',row.request.confirmedDate));row.completed=!!findMakeupRecord(d.data()?.subjects,row.request,row.request.id)}catch{row.completed=null}
      }
@@ -51,9 +82,15 @@ export function initTeacherLeaveAdmin({db,auth,allow}){
     const req=row.request;
     card.append(node('p','Makeup: '+(!row.requestKnown?'Unable to verify':row.completed?'✅ Completed':req?.status==='approved'?'Confirmed '+dateLabel(req.confirmedDate)+' · '+req.confirmedTime+(row.completed===null?' (completion not verified)':''):req?.status==='pending'?'Pending Admin Approval':req?.status==='date_change_requested'?'Different date requested':r.makeupRequested?'Requested — waiting for teacher':'⚠ Class not rescheduled')));
     const actions=node('div');actions.className='actions';
-    function action(label,decision){const b=node('button',label);b.type='button';b.onclick=async()=>{if(!confirm(label+' for '+row.name+'?'))return;b.disabled=true;try{await mutate(row,decision);await load()}catch(e){status.textContent='Update failed: '+e.message;b.disabled=false}};actions.append(b)}
+    function action(label,decision){const b=node('button',label);b.type='button';b.onclick=async()=>{if(!confirm(label+' for '+row.name+'?'+(decision==='reset'?' The leave returns to pending and any unsubmitted makeup request is cancelled. Attendance and history are preserved.':decision==='cancel_makeup'?' The leave decision will remain unchanged.':'')))return;b.disabled=true;try{await mutate(row,decision);await load()}catch(e){status.textContent='Update failed: '+e.message;b.disabled=false}};actions.append(b)}
     if(!['approved','rejected'].includes(r.leaveStatus)){action('✓ Approve Leave','approved');action('✕ Reject Leave','rejected')}
     if(r.leaveStatus==='approved'&&row.key!==null&&!r.makeupRequested&&row.requestKnown&&(!req||req.status==='rejected'))action('Request Makeup Class','makeup');
+    if(row.requestKnown&&!row.activeReschedule){
+     if(reviewed(r))action('↻ Reset to Pending','reset');
+     if(r.makeupRequested)action('Cancel Makeup Request','cancel_makeup');
+    }else if(reviewed(r)||r.makeupRequested){
+     card.append(node('p',row.requestKnown?'Reset unavailable while a class reschedule is active or approved. Review Class Postponement first.':'Reset unavailable until class reschedule status can be verified.'));
+    }
     if(r.makeupRequested&&(!req||req.status==='rejected')){const msg=node('textarea');msg.readOnly=true;msg.rows=3;msg.value='Assalamu Alaikum '+row.name+', please submit a makeup class request for '+dateLabel(row.day)+' — '+(r.subject||'')+' ('+(r.course||'')+').';msg.setAttribute('aria-label','Makeup request message to copy and share');card.append(msg);}
     card.append(actions);root.append(card);
    }
