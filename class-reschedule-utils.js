@@ -17,7 +17,8 @@ export const isSameClass = (request, assignment) =>
 export function originalAlreadyMarked(subjects, request) {
   if (!request || !subjects) return false;
   const key = classKey(request.course, request.batch, request.subject);
-  return Boolean(subjects[key] || (!['maktab', 'childrens-quran-maktab'].includes(request.course) && subjects[request.subject]));
+  const record=subjects[key] || (!['maktab', 'childrens-quran-maktab'].includes(request.course) && subjects[request.subject]);
+  return Boolean(record && !(record.status==='leave' && record.leaveStatus==='approved' && record.makeupRequested===true));
 }
 export function findMakeupRecord(subjects, request, requestId) {
   const value = subjects?.[makeupKey(request, requestId)];
