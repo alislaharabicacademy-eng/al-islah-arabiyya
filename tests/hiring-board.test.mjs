@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const source = await readFile(new URL('../hiring-board-utils.js', import.meta.url), 'utf8');
-const {MAX_HIRING_POSTS, criteriaLines, safeApplyLink, normalizeHiringBoard, validatedHiringBoard} =
+const {HIRING_PUBLIC_URL, MAX_HIRING_POSTS, criteriaLines, safeApplyLink, normalizeHiringBoard, validatedHiringBoard} =
   await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(source));
 
 test('eligibility remains individual numbered points, not a paragraph', () => {
@@ -37,4 +37,19 @@ test('unsafe links cannot become application actions', () => {
 test('limits public and draft hiring entries to eight', () => {
   const result = normalizeHiringBoard({positions: Array.from({length: 20}, (_, i) => ({title: 'Position ' + i}))});
   assert.equal(result.positions.length, MAX_HIRING_POSTS);
+});
+
+test('shared hiring URL links directly to public Careers, not admin or homepage', () => {
+  assert.equal(HIRING_PUBLIC_URL, 'https://alislaharabicacademy.pages.dev/careers');
+});
+test('careers shares the same public renderer, with a visible loading status and social metadata', async () => {
+  const page = await readFile(new URL('../careers.html', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../hiring-board-public.js', import.meta.url), 'utf8');
+  assert.match(page, /id="hiringPageStatus"[^>]*>/);
+  assert.match(page, /id="careers"[^>]*hidden/);
+  assert.match(page, /property="og:url" content="https:\/\/alislaharabicacademy\.pages\.dev\/careers"/);
+  assert.match(page, /src="\/hiring-board-public\.js"/);
+  assert.match(renderer, /getDocFromServer\(boardRef\)/);
+  assert.match(renderer, /snap\.data\(\)\.visible !== true/);
+  assert.doesNotMatch(renderer, /hiringBoardAdmin/);
 });

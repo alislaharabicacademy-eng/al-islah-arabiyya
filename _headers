@@ -84,3 +84,22 @@
 
 /teacher-meeting-links.js
   Cache-Control: no-cache
+
+# Hiring links must revalidate so unpublished jobs do not appear on a stale page.
+/careers
+  Cache-Control: no-store, must-revalidate
+
+/careers.html
+  Cache-Control: no-store, must-revalidate
+
+/careers.css
+  Cache-Control: no-cache
+
+/hiring-board-public.js
+  Cache-Control: no-cache
+
+/hiring-board-admin.js
+  Cache-Control: no-cache
+
+/hiring-board-utils.js
+  Cache-Control: no-cache

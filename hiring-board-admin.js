@@ -1,6 +1,6 @@
 /* Admin-only careers editor: private drafts; explicit, atomic public publication. */
 import {doc, getDoc, setDoc, writeBatch, serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import {MAX_HIRING_POSTS, normalizeHiringBoard, normalizeHiringPost, validatedHiringBoard} from './hiring-board-utils.js';
+import {MAX_HIRING_POSTS, normalizeHiringBoard, normalizeHiringPost, validatedHiringBoard, HIRING_PUBLIC_URL, copyHiringLink, shareHiringLink} from './hiring-board-utils.js';
 
 export function initHiringBoardAdmin({db, auth}) {
   const byId = id => document.getElementById(id);
@@ -15,6 +15,57 @@ export function initHiringBoardAdmin({db, auth}) {
   const publicRef = doc(db, 'hiringBoard', 'current');
   let published = false;
   let busy = false;
+  // The share panel points only to the public board and never copies draft content.
+  const sharePanel = document.createElement('section');
+  sharePanel.className = 'hiring-editor-card';
+  sharePanel.hidden = true;
+  sharePanel.style.display = 'none';
+  const shareHeading = document.createElement('h4');
+  shareHeading.textContent = 'Share Published Hiring / WhatsApp Status';
+  const shareLink = document.createElement('input');
+  shareLink.type = 'url';
+  shareLink.value = HIRING_PUBLIC_URL;
+  shareLink.readOnly = true;
+  shareLink.setAttribute('aria-label', 'Public hiring link');
+  shareLink.style.cssText = 'width:100%;box-sizing:border-box';
+  shareLink.addEventListener('click', () => shareLink.select());
+  const shareActions = document.createElement('div');
+  shareActions.className = 'hiring-board-actions';
+  const copyButton = document.createElement('button');
+  copyButton.type = 'button'; copyButton.className = 'secondary'; copyButton.textContent = 'Copy Status Link';
+  const shareButton = document.createElement('button');
+  shareButton.type = 'button'; shareButton.textContent = 'Share Link';
+  const preview = document.createElement('a');
+  preview.href = HIRING_PUBLIC_URL; preview.target = '_blank'; preview.rel = 'noopener';
+  preview.textContent = 'Open Public Hiring Page ↗'; preview.style.cssText = 'align-self:center;color:#175b41;font-weight:800';
+  const shareStatus = document.createElement('p');
+  shareStatus.setAttribute('role', 'status'); shareStatus.setAttribute('aria-live', 'polite');
+  shareActions.append(copyButton, shareButton, preview);
+  sharePanel.append(shareHeading, shareLink, shareActions, shareStatus);
+  status.after(sharePanel);
+  function updateSharing() {
+    sharePanel.hidden = !published;
+    sharePanel.style.display = published ? '' : 'none';
+    copyButton.disabled = busy;
+    shareButton.disabled = busy;
+  }
+  function showCopyError() {
+    shareLink.focus(); shareLink.select();
+    shareStatus.textContent = 'Select and copy the link above, then paste it into WhatsApp Status.';
+  }
+  copyButton.addEventListener('click', async () => {
+    try {
+      await copyHiringLink();
+      shareStatus.textContent = 'Link copied. Paste it into your WhatsApp Status.';
+    } catch (_) { showCopyError(); }
+  });
+  shareButton.addEventListener('click', async () => {
+    try {
+      const result = await shareHiringLink();
+      shareStatus.textContent = result === 'copied' ? 'Link copied. Paste it into WhatsApp Status.' :
+        result === 'cancelled' ? 'Share cancelled.' : 'You can also copy this link for WhatsApp Status.';
+    } catch (_) { showCopyError(); }
+  });
   const fields = [
     ['title', 'Position / Job Title *', 'text', 110, 'e.g. Female Arabic Teacher'],
     ['mode', 'Work Location / Mode', 'select', 0, ['Online', 'On-site', 'Hybrid']],
@@ -35,6 +86,7 @@ export function initHiringBoardAdmin({db, auth}) {
     for (const button of [add, draftButton, publishButton, hideButton]) button.disabled = value;
     rows.querySelectorAll('button').forEach(button => { button.disabled = value; });
     updateNumbers();
+    updateSharing();
   }
   function updateNumbers() {
     [...rows.children].forEach((row, index) => {
@@ -104,10 +156,12 @@ export function initHiringBoardAdmin({db, auth}) {
       const [draftSnap, publicSnap] = await Promise.all([getDoc(privateRef), getDoc(publicRef)]);
       const live = publicSnap.exists() ? publicSnap.data() : {};
       published = live.visible === true;
+      updateSharing();
       fill(draftSnap.exists() ? draftSnap.data() : published ? live : {});
       say(published ? '🟢 Hiring is PUBLISHED on the homepage. Edit and click Publish to update it; Save Draft does not change the live listing.' :
         '⚪ Hiring is UNPUBLISHED. Save a private draft or publish a vacancy when ready.');
     } catch (error) {
+      published = false; updateSharing();
       say('Could not load hiring settings: ' + error.message, true);
     }
   }
@@ -132,6 +186,7 @@ export function initHiringBoardAdmin({db, auth}) {
       batch.set(publicRef, {...board, visible: true, updatedAt: serverTimestamp()});
       await batch.commit();
       published = true;
+      updateSharing();
       say('✓ ' + board.positions.length + ' hiring position(s) PUBLISHED. Refresh the homepage to see the Careers section.');
     } catch (error) { say('Publishing failed: ' + error.message, true); }
     finally { setBusy(false); }
@@ -143,6 +198,7 @@ export function initHiringBoardAdmin({db, auth}) {
     try {
       await setDoc(publicRef, {visible: false, heading: '', subtitle: '', positions: [], updatedAt: serverTimestamp()});
       published = false;
+      updateSharing();
       say('✓ Hiring UNPUBLISHED. Public position and eligibility details are cleared; private draft is preserved. Refresh the homepage.');
     } catch (error) { say('Could not unpublish hiring: ' + error.message, true); }
     finally { setBusy(false); }

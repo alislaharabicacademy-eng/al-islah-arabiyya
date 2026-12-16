@@ -49,3 +49,39 @@ export function validatedHiringBoard(raw) {
   }
   return value;
 }
+
+
+/* Stable public link; it always resolves to the current published board, not an admin draft. */
+export const HIRING_PUBLIC_URL = 'https://alislaharabicacademy.pages.dev/careers';
+export async function copyHiringLink() {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(HIRING_PUBLIC_URL); return; }
+    catch (_) { /* Try the older clipboard path for in-app browsers. */ }
+  }
+  const field = document.createElement('textarea');
+  field.value = HIRING_PUBLIC_URL;
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.append(field);
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  try {
+    if (!document.execCommand('copy')) throw Error('Copy unavailable');
+  } finally { field.remove(); }
+}
+export async function shareHiringLink() {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({
+        title: 'Careers | Madrasa Al Islahul Arabiya',
+        text: 'Explore our latest teaching vacancies and eligibility details.',
+        url: HIRING_PUBLIC_URL
+      });
+      return 'shared';
+    } catch (error) {
+      if (error.name === 'AbortError') return 'cancelled';
+    }
+  }
+  await copyHiringLink();
+  return 'copied';
+}
