@@ -103,3 +103,10 @@
 
 /hiring-board-utils.js
   Cache-Control: no-cache
+
+# Refresh app icons promptly when visual branding changes.
+/app-icons/academy-192.png
+  Cache-Control: no-cache
+
+/app-icons/academy-512.png
+  Cache-Control: no-cache
