@@ -1,24 +1,16 @@
-(()=>{'use strict';
- const button=document.getElementById('academy-install-button');
- const panel=document.getElementById('academy-install-panel');
- const guide=document.getElementById('academy-install-guide');
- const quick=document.getElementById('academy-app-access');
- if(!button||!panel||!guide||!quick)return;
- let promptEvent=null;
- const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
- const sync=()=>{panel.hidden=standalone();quick.hidden=!standalone();};
- sync();
- window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;button.textContent='Install Free App';});
- window.addEventListener('appinstalled',()=>{promptEvent=null;panel.hidden=true;quick.hidden=false;guide.hidden=true;});
- const media=window.matchMedia('(display-mode: standalone)');if(media.addEventListener)media.addEventListener('change',sync);
- button.addEventListener('click',async()=>{
-  if(standalone())return;
-  if(promptEvent){const event=promptEvent;promptEvent=null;try{await event.prompt();const choice=await event.userChoice;if(choice?.outcome==='accepted'){guide.hidden=true;return;}}catch{}}
-  guide.hidden=!guide.hidden;
-  button.setAttribute('aria-expanded',String(!guide.hidden));
- });
- // Register only on the official HTTPS production origin. No paid backend or SDK.
- if(location.protocol==='https:'&&location.hostname==='alislaharabicacademy.pages.dev'&&'serviceWorker' in navigator){
-  navigator.serviceWorker.register('/academy-sw.js',{scope:'/',updateViaCache:'none'}).catch(error=>console.warn('Academy app registration unavailable:',error));
+/* Compatibility for older cached homepages: no installation or service-worker registration. */
+(()=>{const disable=()=>{for(const id of ['academy-install-panel','academy-app-access']){const el=document.getElementById(id);if(el)el.hidden=true;}document.querySelector('link[rel="manifest"][href="/academy.webmanifest"]')?.remove();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',disable,{once:true});else disable();})();
+/* Academy is website-only. Retire the old app mode without touching login or stored records. */
+(()=>{
+ 'use strict';
+ const current=new URL(location.href);
+ if(current.searchParams.get('app')==='1'){
+  current.searchParams.delete('app');
+  history.replaceState(history.state,'',current.pathname+current.search+current.hash);
+ }
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.getRegistrations().then(registrations=>Promise.all(registrations.filter(reg=>{
+   return [reg.active,reg.waiting,reg.installing].some(worker=>worker&&new URL(worker.scriptURL).origin===location.origin&&new URL(worker.scriptURL).pathname==='/academy-sw.js');
+  }).map(reg=>reg.unregister()))).catch(()=>{});
  }
 })();

@@ -2,10 +2,10 @@
   "id": "/",
   "name": "Madrasa Al Islahul Arabiya",
   "short_name": "AL ISLAH",
-  "description": "Official digital madrasa for students, teachers and academy administration.",
-  "start_url": "/?app=1",
+  "description": "Official Academy website.",
+  "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#f9f7f0",
   "theme_color": "#102b20",
   "lang": "en",
@@ -21,20 +21,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Student Login",
-      "url": "/student-login.html?app=1"
-    },
-    {
-      "name": "Teacher Login",
-      "url": "/teacher-login.html?app=1"
-    },
-    {
-      "name": "Online Admission",
-      "url": "/admission.html?app=1"
     }
   ]
 }
