@@ -138,11 +138,12 @@
    };
  }
 
- function showCourse(index,animate=true){
+ function showCourse(index,animate=true,direction=1){
    if(!records.length||!view)return;
    const len=records.length;
    const idx=(index+len)%len;
    const c=records[idx];
+   const oldInfo=animate&&!reduced.matches?view.info.cloneNode(true):null;
    currentId=c.id;
    view.count.textContent=String(idx+1).padStart(2,'0')+' / '+String(len).padStart(2,'0');
    view.stage.setAttribute('aria-label','Featured course '+(idx+1)+' of '+len+': '+c.name+'. Drag the small next-course book into the centre, or use the arrows.');
@@ -182,7 +183,23 @@
    if(animate&&!reduced.matches){
      view.info.classList.remove('academy-course-changed');
      void view.info.offsetWidth;
-     view.info.classList.add('academy-course-changed');
+     if(oldInfo&&typeof view.info.animate==='function'){
+       const info=view.info;
+       const shell=info.parentElement;
+       const rect=info.getBoundingClientRect();
+       const layer=document.createElement('div');
+       layer.setAttribute('aria-hidden','true');
+       layer.inert=true;
+       Object.assign(layer.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',overflow:'hidden',pointerEvents:'none',zIndex:'20'});
+       oldInfo.classList.remove('academy-course-changed');
+       Object.assign(oldInfo.style,{margin:'0',width:'100%',boxSizing:'border-box'});
+       layer.append(oldInfo);document.body.append(layer);
+       const sign=direction<0?-1:1;
+       oldInfo.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY('+(-sign*100)+'%)',opacity:0}],{duration:320,easing:'cubic-bezier(.3,.7,.2,1)',fill:'both'});
+       info.animate([{clipPath:'inset(0)',opacity:0,transform:'translateY('+(sign*24)+'px)'},{clipPath:'inset(0)',opacity:1,transform:'translateY(0)'}],{duration:380,easing:'cubic-bezier(.2,.7,.2,1)'});
+       const cleanup=()=>{layer.remove();window.removeEventListener('scroll',cleanup,true)};
+       window.addEventListener('scroll',cleanup,{capture:true,once:true});setTimeout(cleanup,380);
+     }else view.info.classList.add('academy-course-changed');
    }
  }
 
@@ -315,7 +332,7 @@
    if(idx===from){resetDrag();resetPreviewGesture();return}
    if(reduced.matches){resetDrag();resetPreviewGesture();showCourse(idx,false);return}
    // Advancing uses the real small book on the top-right orbit.
-   if(idx===(from+1)%len){promoteNext(idx);return}
+   if(direction>=0&&idx===(from+1)%len){promoteNext(idx);return}
 
    transitioning=true;
    const oldView=view;
@@ -330,7 +347,7 @@
      if(view!==oldView){transitioning=false;return}
      outgoing.classList.remove('academy-book-leaving-left','academy-book-leaving-right');
      outgoing.style.removeProperty('--drag-start');
-     showCourse(idx,true);
+     showCourse(idx,true,toRight?-1:1);
      outgoing.classList.add('academy-book-entering');
      settleTimer=window.setTimeout(()=>{
        if(view===oldView){
