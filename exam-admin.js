@@ -130,7 +130,7 @@ export function initExamAdmin({db,auth,onPromotion}){
     getDocs(collection(db,'students')),getDocs(collection(db,'examResults')),getDocs(collection(db,'courses')),getDocs(collection(db,'classSubjects'))
    ]);
    students=studentsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
-   results=resultsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+   results=resultsSnap.docs.filter(d=>!d.data().exception).map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
    catalogs=new Map(sub.docs.map(d=>[d.id,d.data().subjects||[]]));
    courseData=new Map(coursesSnap.docs.map(d=>[d.id,d.data()]));
    courseNames=new Map(coursesSnap.docs.map(d=>[d.id,d.data().name||d.id]));
@@ -330,7 +330,7 @@ export function initExamAdmin({db,auth,onPromotion}){
   $('examResultListStatus').textContent=results.length+' saved exam result(s); '+shown.length+' shown.';
   if(!shown.length){target.textContent='No exam results found. Choose a student and enter marks above.';return}
   const selection=new Set();
-  const eligible=r=>r.published===false&&!r.sessionId&&allowedId.test(r.id);
+  const eligible=r=>auth.currentUser?.emailVerified&&['syedatheil40@gmail.com','alislaharabicacademy@gmail.com'].includes(auth.currentUser.email.toLowerCase())&&r.published===false&&!r.sessionId&&allowedId.test(r.id);
   const drafts=shown.filter(eligible);
   async function removeDrafts(items){
    if(!items.length||items.length>100)return alert('Select 1–100 individual drafts.');
@@ -386,7 +386,7 @@ export function initExamAdmin({db,auth,onPromotion}){
     actions.append(button('📕 Result PDF',async()=>downloadExamBlob(await createExamResultPdf(record),'Exam_Result_'+safePdfName(record.studentName)+'.pdf')));
     actions.append(button('🏅 Certificate PDF',async()=>downloadExamBlob(await createExamCertificatePdf(record),'Exam_Certificate_'+safePdfName(record.studentName)+'.pdf'),false));
     actions.append(button('🖨 Print Certificate to PDF',()=>openPremiumPrintWindow(record.passed===true?(Number(record.percent||0)>=80?'exam':'exam-achievement'):'exam-participation',record)));
-    actions.append(button('🔒 Unpublish',()=>revoke(record)));
+    if(!record.sessionId)actions.append(button('🔒 Unpublish',()=>revoke(record)));
    }else if(record.sessionId){actions.append('Manage in class exam editor');}else{
     actions.append(button('🌐 Review & Publish',()=>{edit(record);status('Check marks, then click Publish Result.')} ,false));
    }
