@@ -425,6 +425,7 @@ async function loadPrivateDashboard(user,token){
    const heading=document.createElement('h4');heading.textContent='🏅 Published Examination Results';heading.style.marginTop='23px';heading.style.fontSize='18px';card.append(heading);
    const refs=[...new Set(Array.isArray(access.resultIds)?access.resultIds:[])].filter(id=>/^RESULT-[a-f0-9]{24}$/.test(id)).slice(0,75);
    let count=0;
+   const periods=new Map();
    for(const id of refs){
     const result=await getDoc(doc(db,'examResults',id)).catch(()=>null);
     if(token!==loadingToken)return;
@@ -434,7 +435,30 @@ async function loadPrivateDashboard(user,token){
     const info=document.createElement('p');info.textContent=[e.examDate,e.academicYear,e.course].filter(Boolean).join(' · ');
     const score=document.createElement('p');score.textContent='Marks '+e.total+' / '+e.maxTotal+' · '+Number(e.percent||0).toFixed(2)+'% · Grade '+String(e.grade||'—')+' · '+(e.passed?'PASS':'NEEDS IMPROVEMENT');
     const action=document.createElement('a');action.href='exam-results.html?id='+encodeURIComponent(id);action.className='btn';action.textContent='📕 View Result & Download Certificate';
+    if(e.rank)score.textContent+=' · Batch rank '+e.rank;
+    if(e.period&&/^[MS]\d+$/.test(e.period)){
+     const group=[e.course,e.academicYear].join(' · ');
+     if(!periods.has(group))periods.set(group,[]);
+     periods.get(group).push(e);
+    }
     row.append(name,info,score,action);card.append(row);count++;
+   }
+   for(const [label,list] of periods){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='Progress · '+label;details.append(summary);
+    for(const item of list.sort((a,b)=>Number(a.period.slice(1))-Number(b.period.slice(1)))){
+     const line=document.createElement('p'),bar=document.createElement('progress');
+     bar.max=100;bar.value=item.percent;bar.style.width='100%';
+     line.append(item.examTitle+' · '+item.percent+'%',bar);details.append(line);
+    }
+    const btn=document.createElement('button');btn.type='button';btn.textContent='Print progress / Save PDF';
+    btn.onclick=()=>{
+     const w=window.open('','_blank');if(!w)return;
+     w.document.title=label;
+     const h=document.createElement('h2');h.textContent='Al Islah Arabic Academy · '+list[0].studentName+' · '+label;
+     w.document.body.append(h,...[...details.querySelectorAll('p')].map(p=>p.cloneNode(true)));w.print();
+    };
+    details.append(btn);card.append(details);
    }
    if(!count){const p=document.createElement('p');p.textContent='No published examination results yet.';card.append(p)}
    const history=Array.isArray(access.promotionHistory)?access.promotionHistory:[];
