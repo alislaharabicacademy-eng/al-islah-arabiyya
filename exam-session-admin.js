@@ -132,13 +132,50 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   table.append(tbody);
   status('Enter every student’s '+subjects.length+' subject marks. Save this class as a private draft before publishing.');
  }
+ const subjectMenu=document.createElement('fieldset');
+ const editor=$('courseExamSubjects');
+ editor.closest('label').before(subjectMenu);
+ function showSubjects(){
+  subjectMenu.replaceChildren();
+  subjectMenu.hidden=!cohort||session?.status!=='draft';
+  if(subjectMenu.hidden)return;
+  let selected=[];
+  try{if(editor.value.trim())selected=parseExamSubjects(editor.value)}
+  catch(e){subjectMenu.textContent=e.message;return}
+  const all=new Map([...courseSubjects({...cohort,subjects:[]}),...courseSubjects(cohort),...selected].map(s=>[s.name,s]));
+  const title=document.createElement('legend');
+  title.textContent='Exam subjects · '+selected.length+' selected';
+  subjectMenu.append(title);
+  const options=[];
+  for(const item of all.values()){
+   const label=document.createElement('label'),box=document.createElement('input');
+   box.type='checkbox';box.checked=selected.some(s=>s.name===item.name);
+   box.style.width='auto';label.style.cssText='display:inline-flex;align-items:center;gap:7px;padding:10px';
+   label.append(box,item.name+' / '+item.max);subjectMenu.append(label);
+   options.push({box,item});
+  }
+  function sync(){
+   const picked=options.filter(x=>x.box.checked).map(x=>x.item);
+   editor.value=displayExamSubjects(picked);
+   title.textContent='Exam subjects · '+picked.length+' selected · Max '+picked.reduce((n,x)=>n+Number(x.max),0);
+   status('Click Prepare Subject Columns to apply. Removed columns will lose unsaved marks.');
+  }
+  for(const {box} of options)box.onchange=sync;
+  for(const on of [true,false]){
+   const b=document.createElement('button');b.type='button';b.className='secondary';
+   b.textContent=on?'Select all':'Clear selection';
+   b.onclick=()=>{for(const {box} of options)box.checked=on;sync()};
+   subjectMenu.append(b);
+  }
+ }
+ editor.addEventListener('change',showSubjects);
  function selectCohort(){
   cohort=session?.cohorts.find(c=>c.key===$('courseExamClass').value)||null;
   const body=$('courseExamStudentRows');
   body.replaceChildren();
   $('courseExamSubjects').value=cohort?displayExamSubjects(courseSubjects(cohort)):'';
   $('courseExamEditor').hidden=!cohort;
-  if(cohort)renderClassRows();
+  showSubjects();if(cohort)renderClassRows();
   $('courseExamSaveClass').disabled=busy||session?.status!=='draft';
   $('courseExamSubjects').readOnly=session?.status!=='draft';
   $('courseExamPrepare').disabled=session?.status!=='draft';
@@ -335,7 +372,10 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
  $('courseExamSession').addEventListener('change',selectSession);
  $('courseExamClass').addEventListener('change',selectCohort);
  $('courseExamCreate').onclick=create;
- $('courseExamPrepare').onclick=()=>renderClassRows(true);
+ $('courseExamPrepare').onclick=()=>{
+  try{parseExamSubjects(editor.value)}catch(e){status(e.message,true);return}
+  showSubjects();renderClassRows(true);
+ };
  $('courseExamSaveClass').onclick=saveClass;
  $('courseExamPublishAll').onclick=publishAll;
  $('courseExamRefresh').onclick=async()=>{try{await refresh();status('✓ Examination and class results refreshed.')}catch(e){status(e.message,true)}};
