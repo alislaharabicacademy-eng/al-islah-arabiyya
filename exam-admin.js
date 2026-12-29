@@ -1,5 +1,5 @@
 /* Admin-only examination result manager. No public student list is exposed. */
-import{collection,getDocs,getDoc,doc,setDoc,writeBatch,arrayUnion,arrayRemove}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import{runTransaction,collection,getDocs,getDoc,doc,setDoc,writeBatch,arrayUnion,arrayRemove}from'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import{examStudentLookupKey}from'./exam-lookup.js';
 import{createExamResultPdf,createExamCertificatePdf,downloadExamBlob,safePdfName}from'./exam-documents.js';
 import{groupedPublishedResults,publishedResultFilterOptions,createAcademyPublishedRegisterPdf}from'./exam-batch-report.js';
@@ -19,6 +19,41 @@ export function initExamAdmin({db,auth,onPromotion}){
  const status=value=>{$('examEditorStatus').textContent=value};
  const resultLink=id=>new URL('exam-results.html?id='+encodeURIComponent(id),location.href).href;
  const shownStudent=()=>students.find(s=>s.id===studentDropdown.value);
+ let catalogs=new Map(),courseData=new Map();
+ const choices=document.createElement('fieldset');
+ subjectRows.before(choices);
+ function pickSubjects(){
+  delete choices.dataset.pending;choices.replaceChildren();
+  const st=shownStudent();
+  choices.hidden=!st;
+  if(!st)return;
+  const code=st.course,year=code==='alima'?3:Number(st.courseYear)||1;
+  const years=window.AcademyCurriculum?.years(code,courseData.get(code))||[];
+  const names=years.find(y=>y.year===year)?.subjects?.length?
+   years.find(y=>y.year===year).subjects:catalogs.get(code)||[];
+  const legend=document.createElement('legend');
+  legend.textContent='Select subjects for this exam';
+  choices.append(legend);
+  const current=rawSubjects().filter(r=>r.name);
+  const boxes=[];
+  for(const name of new Set([...names,...current.map(r=>r.name)])){
+   const label=document.createElement('label'),box=document.createElement('input');
+   box.onchange=()=>choices.dataset.pending='1';
+   box.type='checkbox';box.style.width='auto';box.checked=current.some(r=>r.name===name);
+   label.style.cssText='display:inline-flex;align-items:center;gap:6px;padding:9px';
+   label.append(box,' '+name);choices.append(label);boxes.push({box,name});
+  }
+  if(!boxes.length){choices.hidden=true;return}
+  choices.append(document.createElement('br'),button('Apply Selected Subjects',()=>{
+   const selected=boxes.filter(x=>x.box.checked).map(x=>x.name);
+   if(!selected.length||selected.length>30)return alert('Select 1 to 30 subjects.');
+   const rows=rawSubjects();
+   if(rows.some(r=>r.score!==''&&!selected.includes(r.name))&&!confirm('Remove marks for unchecked subjects from this form?'))return;
+   subjectRows.replaceChildren();
+   for(const name of selected)subjectRow(rows.find(r=>r.name===name)||{name,score:'',max:100});
+   pickSubjects();
+  }));
+ }
  function subjectRow(data={name:'',score:'',max:100}){
   const root=document.createElement('div');root.className='exam-subject-row';
   const build=(caption,kind,value,placeholder)=>{
@@ -79,7 +114,7 @@ export function initExamAdmin({db,auth,onPromotion}){
   $('examStudentSummary').textContent=st?'Student: '+st.name+'  |  Official ID: '+(st.studentCode||'Not assigned')+'  |  Class: '+(courseNames.get(st.course)||st.course||'—')+'  |  Batch: '+(st.batch||'—')+'  |  Student ID: '+(st.examid||'Not issued — save student in Student Details')+'  |  DOB: '+(st.dob?'Recorded':'Missing — Student ID + DOB lookup needs DOB in Student Details'):'Choose a student to show their class and batch.';
  }
  function reset(){
-  form.reset();studentPicker.clear({notify:false});$('examResultId').value='';$('examResultPass').value='40';$('examFinalForPromotion').checked=false;
+  delete choices.dataset.pending;choices.replaceChildren();choices.hidden=true;form.reset();studentPicker.clear({notify:false});$('examResultId').value='';$('examResultPass').value='40';$('examFinalForPromotion').checked=false;
   $('examHomeWinnerOptions').classList.add('hidden');$('examHomeWinnerPhoto').value='';$('examHomeWinnerUploadStatus').textContent='The student profile photo is used unless you select a different photo here.';
   const today=new Date();
   $('examResultDate').value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
@@ -91,11 +126,13 @@ export function initExamAdmin({db,auth,onPromotion}){
  async function load(){
   if(loadPromise)return loadPromise;
   loadPromise=(async()=>{
-   const [studentsSnap,resultsSnap,coursesSnap]=await Promise.all([
-    getDocs(collection(db,'students')),getDocs(collection(db,'examResults')),getDocs(collection(db,'courses'))
+   const [studentsSnap,resultsSnap,coursesSnap,sub]=await Promise.all([
+    getDocs(collection(db,'students')),getDocs(collection(db,'examResults')),getDocs(collection(db,'courses')),getDocs(collection(db,'classSubjects'))
    ]);
    students=studentsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
    results=resultsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+   catalogs=new Map(sub.docs.map(d=>[d.id,d.data().subjects||[]]));
+   courseData=new Map(coursesSnap.docs.map(d=>[d.id,d.data()]));
    courseNames=new Map(coursesSnap.docs.map(d=>[d.id,d.data().name||d.id]));
    const prior=studentDropdown.value;
    studentPicker.setRecords(students,{selectedId:prior,courseLabels:courseNames});
@@ -111,6 +148,7 @@ export function initExamAdmin({db,auth,onPromotion}){
   const passPercent=Number($('examResultPass').value);
   if(!examTitle||!academicYear||!/^\d{4}-\d{2}-\d{2}$/.test(examDate))throw Error('Exam name, valid exam date and academic year are required.');
   if(!Number.isFinite(passPercent)||passPercent<0||passPercent>100)throw Error('Pass percentage must be between 0 and 100.');
+  if(choices.dataset.pending)throw Error('Click Apply Selected Subjects before saving.');
   const subjects=validateSubjects(true),scores=resultMath(subjects,passPercent);
   return {
    studentId:student.id,studentCode:student.studentCode||'',studentName:student.name||'Student',course:courseNames.get(student.course)||student.course||'—',
@@ -129,6 +167,8 @@ export function initExamAdmin({db,auth,onPromotion}){
    const oldId=$('examResultId').value,record=collect(published);
    const existing=oldId?await getDoc(doc(db,'examResults',oldId)):null;
    const old=existing?.exists()?{id:oldId,...existing.data()}:null;
+   if(old?.sessionId)throw Error('Use the class exam editor for class results.');
+   if(oldId&&!old)throw Error('Result no longer exists. Refresh first.');
    if(!published&&old?.published&&!confirm('Saving a draft will UNPUBLISH this result until it is published again. Continue?'))return;
    const feature=published&&$('examHomeWinnerFeature').checked;
    const rank=Number($('examHomeWinnerRank').value);
@@ -198,7 +238,7 @@ export function initExamAdmin({db,auth,onPromotion}){
   subjectRows.replaceChildren();
   for(const subject of record.subjects||[])subjectRow(subject);
   if(!subjectRows.children.length)subjectRow();
-  fillStudentSummary();calc();
+  pickSubjects();fillStudentSummary();calc();
   status('Editing '+record.studentName+' ('+(record.published?'PUBLISHED':'DRAFT')+'). Review carefully before saving.');
   document.querySelector('#tab-exams .exam-admin-editor').scrollIntoView({behavior:'smooth',block:'start'});
  }
@@ -289,6 +329,40 @@ export function initExamAdmin({db,auth,onPromotion}){
   const shown=results.filter(r=>(filter==='all'||r.published===(filter==='published'))&&[r.studentName,r.course,r.examTitle,r.academicYear,r.id].some(v=>String(v||'').toLowerCase().includes(q)));
   $('examResultListStatus').textContent=results.length+' saved exam result(s); '+shown.length+' shown.';
   if(!shown.length){target.textContent='No exam results found. Choose a student and enter marks above.';return}
+  const selection=new Set();
+  const eligible=r=>r.published===false&&!r.sessionId&&allowedId.test(r.id);
+  const drafts=shown.filter(eligible);
+  async function removeDrafts(items){
+   if(!items.length||items.length>100)return alert('Select 1–100 individual drafts.');
+   const summary=items.map(r=>[r.studentName,r.examTitle,r.academicYear,r.id.slice(-6)].join(' · ')).join('\n');
+   if(!confirm('Permanently delete '+items.length+' private draft(s)? This cannot be undone.\n'+summary))return;
+   if(items.length>1&&prompt('Type DELETE to confirm '+items.length+' drafts')!=='DELETE')return;
+   try{
+    await runTransaction(db,async tx=>{
+     const refs=items.map(r=>doc(db,'examResults',r.id));
+     const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+     snaps.forEach((snap,i)=>{
+      const data=snap.data();
+      if(!data||!eligible({...data,id:snap.id})||data.updatedAt!==items[i].updatedAt||data.studentId!==items[i].studentId)
+       throw Error('A result changed. Refresh and review again.');
+     });
+     refs.forEach(ref=>tx.delete(ref));
+    });
+   }catch(e){alert('No deletion confirmed. '+e.message);return}
+   if(items.some(r=>r.id===$('examResultId').value))reset();
+   await load();
+   $('examResultListStatus').textContent=items.length+' draft(s) deleted.';
+  }
+  const bulk=button('Delete Selected (0)',()=>removeDrafts([...selection]));
+  bulk.disabled=true;
+  const checks=[];
+  function update(){
+   bulk.disabled=!selection.size;bulk.textContent='Delete Selected ('+selection.size+')';
+  }
+  if(drafts.length)target.append(button('Select shown individual drafts ('+drafts.length+')',()=>{
+   const on=selection.size!==drafts.length;
+   for(const box of checks){box.checked=on;box.onchange()}
+  }),bulk);
   for(const record of shown){
    const card=document.createElement('article');card.className='exam-result-card';
    const h=document.createElement('h4');h.textContent=record.studentName||'Student';
@@ -297,7 +371,13 @@ export function initExamAdmin({db,auth,onPromotion}){
    const performance=document.createElement('p');performance.textContent='Marks '+record.total+' / '+record.maxTotal+'  |  '+Number(record.percent||0).toFixed(2)+'%  |  Grade '+(record.grade||'-')+'  |  '+(record.passed?'PASS':'NEEDS IMPROVEMENT');
    const ref=document.createElement('p');ref.textContent='Reference: '+record.id;
    const actions=document.createElement('div');actions.className='exam-card-actions';
-   actions.append(button('✏ Edit Result',()=>edit(record)));
+   if(eligible(record)){
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.style.width='auto';checks.push(box);
+    box.onchange=()=>{if(box.checked)selection.add(record);else selection.delete(record);update()};
+    label.append(box,' Select draft');actions.append(label,button('Delete Draft',()=>removeDrafts([record])));
+   }
+   if(!record.sessionId)actions.append(button('✏ Edit Result',()=>edit(record)));
    if(record.published){
     actions.append(button('🔗 Copy Result Link',async()=>{
      const link=resultLink(record.id);
@@ -307,7 +387,7 @@ export function initExamAdmin({db,auth,onPromotion}){
     actions.append(button('🏅 Certificate PDF',async()=>downloadExamBlob(await createExamCertificatePdf(record),'Exam_Certificate_'+safePdfName(record.studentName)+'.pdf'),false));
     actions.append(button('🖨 Print Certificate to PDF',()=>openPremiumPrintWindow(record.passed===true?(Number(record.percent||0)>=80?'exam':'exam-achievement'):'exam-participation',record)));
     actions.append(button('🔒 Unpublish',()=>revoke(record)));
-   }else{
+   }else if(record.sessionId){actions.append('Manage in class exam editor');}else{
     actions.append(button('🌐 Review & Publish',()=>{edit(record);status('Check marks, then click Publish Result.')} ,false));
    }
    card.append(h,badge,description,performance,ref,actions);target.append(card);
@@ -315,7 +395,8 @@ export function initExamAdmin({db,auth,onPromotion}){
  }
  form.addEventListener('submit',event=>{event.preventDefault();save(false)});
  studentDropdown.addEventListener('change',()=>{
-  fillStudentSummary();
+  if(!$('examResultId').value){subjectRows.replaceChildren();subjectRow()}else if(results.find(r=>r.id===$('examResultId').value)?.studentId!==studentDropdown.value){$('examResultId').value='';subjectRows.replaceChildren();subjectRow()}
+  pickSubjects();fillStudentSummary();
   $('examHomeWinnerConsent').checked=false;
   $('examHomeWinnerPhoto').value='';
   $('examHomeWinnerUploadStatus').textContent='Select this student’s photo if needed, and confirm their own guardian permission.';
