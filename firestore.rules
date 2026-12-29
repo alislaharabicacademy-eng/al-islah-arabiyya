@@ -584,7 +584,8 @@ service cloud.firestore {
     // Private admin-only examination sessions: every course must finish its
     // draft marks before the server-side publication gate opens.
     match /examSessions/{sessionId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, list, create, update: if isAdmin();
+      allow delete: if isMasterAdmin() && resource.data.status == 'draft';
     }
 
     // The homepage sees an announcement only, no student PII or marks.
@@ -605,7 +606,8 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/examSessions/$(resource.data.sessionId))
               && get(/databases/$(database)/documents/examSessions/$(resource.data.sessionId)).data.status == 'published')));
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if isMasterAdmin() && resource.data.published == false;
     }
 
     // Opaque key = SHA-256(student UUID + DOB + application-specific domain).
