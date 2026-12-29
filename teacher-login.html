@@ -111,6 +111,9 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 <ul><li>Use your approved Google account.</li><li>No separate Academy password to create or change.</li><li>Only your own approved teacher profile and assignments can open.</li><li>Attendance remains protected by account permissions.</li></ul>
 </section>
 <section class="card" id="dashboard" hidden>
+<details><summary>Exam marks · Teacher entry</summary>
+<p>Open the private JSON template from your admin. Return the completed file privately for approval. This form does not publish marks.</p>
+<input type="file" accept=".json" id="teacherExamFile"><form id="teacherExamForm"></form></details>
 <div class="profile"><span class="avatar" id="teacherAvatar" aria-hidden="true">👩‍🏫</span><span><h2 id="teacherName">Teacher Dashboard</h2><p id="teacherEmail"></p></span></div>
 <div class="stats"><div class="stat"><strong id="classCount">0</strong><small>Assigned Classes</small></div><div class="stat"><strong id="subjectCount">0</strong><small>Assigned Subjects</small></div></div>
 <h3>📚 My Classes &amp; Subjects</h3>
@@ -150,6 +153,31 @@ footer{text-align:center;padding:26px;color:#69806f;font-size:12px}
 </div>
 </main>
 <footer>© Madrasa Al Islahul Arabiya · Authorized Teachers Only</footer>
+<script type="module">
+const examFile=document.getElementById('teacherExamFile'),examForm=document.getElementById('teacherExamForm');
+function clearExam(){examForm.replaceChildren();examForm.onsubmit=null;examFile.value=''}
+new MutationObserver(()=>{if(document.getElementById('dashboard').hidden)clearExam()}).observe(document.getElementById('dashboard'),{attributes:true,attributeFilter:['hidden']});
+examFile.onchange=async()=>{
+ const f=examFile.files[0];clearExam();if(!f)return;
+ try{
+  if(f.size>1000000)throw Error();
+  const data=JSON.parse(await f.text());
+  if(!Array.isArray(data.rows)||!data.rows.length||!Number.isFinite(data.subject.max)||data.subject.max<=0||data.rows.length>450)throw Error();
+  const h=document.createElement('h3');h.textContent=data.title+' · '+data.subject.name+' / '+data.subject.max;examForm.append(h);
+  const marks=data.rows.map(r=>{
+   const label=document.createElement('label'),input=document.createElement('input');
+   input.type='number';input.min=0;input.max=data.subject.max;input.step='any';input.required=true;
+   label.append(String(r.name),input);examForm.append(label);return input;
+  });
+  const btn=document.createElement('button');btn.type='submit';btn.textContent='Download for admin review';examForm.append(btn);
+  examForm.onsubmit=event=>{
+   event.preventDefault();
+   const response={exam:data.exam,group:data.group,subject:data.subject,rows:data.rows.map((r,i)=>({id:r.id,score:marks[i].valueAsNumber}))};
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(response)],{type:'application/json'}));a.download='Teacher-marks.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  };
+ }catch{clearExam();examForm.textContent='Choose a valid teacher template.'}
+};
+</script>
 <script type="module">
 import{mountTeacherMeetingLinks}from'./teacher-meeting-links.js?v=101';
 import{mountLiveClassInbox}from'./academy-live-classes.js?v=100';
