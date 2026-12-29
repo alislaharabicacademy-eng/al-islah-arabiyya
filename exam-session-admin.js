@@ -25,6 +25,16 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
  const setup=make('div');setup.className='fields';
  const title=$('courseExamTitle');
  title.closest('.fields').before(setup);
+ const titleLabel=title.closest('label');
+ const ordinals=['First','Second','Third','Fourth','Fifth','Sixth'];
+ function hideField(label,hidden){
+  label.hidden=hidden;
+  label.style.display=hidden?'none':'';
+ }
+ hideField(titleLabel,true);
+ function examLabel(e){
+  return e.autoTitle&&e.cohorts?.length?e.cohorts[0].courseName+' · '+e.examTitle:e.examTitle;
+ }
  function field(label){
   const box=make('label',label),sel=make('select');box.append(sel);setup.append(box);return sel;
  }
@@ -46,11 +56,14 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
  }
  function updateTitle(){
   title.readOnly=monthly()||['alima','muallama','muballigha'].includes(course.value);
-  if(title.readOnly)title.value=course.selectedOptions[0].text+' · '+term.selectedOptions[0].text+(monthly()?' Monthly Exam':'');
+  hideField(titleLabel,title.readOnly);
+  if(title.readOnly)title.value=monthly()
+   ?term.selectedOptions[0].text+' Monthly Examination'
+   :ordinals[Number(term.value)-1]+' Semester Examination';
   else if(title.dataset.previous==='auto')title.value='';
   title.dataset.previous=title.readOnly?'auto':'manual';
-  term.parentElement.hidden=!title.readOnly;
-  stage.parentElement.hidden=monthly()||!title.readOnly;
+  hideField(term.parentElement,!title.readOnly);
+  hideField(stage.parentElement,monthly()||!title.readOnly);
   $('courseExamCreate').textContent=mode.value==='test'?'Create test • no online save':'Create official draft';
  }
  function stages(keep=false){
@@ -131,7 +144,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
    action(box,'Print / Save PDF',()=>{
     const w=window.open('','_blank');if(!w)throw Error('Allow print popups.');
     w.document.title=e.examTitle;
-    w.document.body.append(make('style','@page{size:A4 landscape}body{font:12px sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px}tr{break-inside:avoid}'),make('h2','Al Islah Arabic Academy · '+(e.testing?'SAMPLE':e.status.toUpperCase())),make('p',e.examTitle+' · '+e.academicYear+' · '+e.examDate),table.cloneNode(true));
+    w.document.body.append(make('style','@page{size:A4 landscape}body{font:12px sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px}tr{break-inside:avoid}'),make('h2','Al Islah Arabic Academy · '+(e.testing?'SAMPLE':e.status.toUpperCase())),make('p',examLabel(e)+' · '+e.academicYear+' · '+e.examDate),table.cloneNode(true));
     w.print();
    });
    action(box,'Excel CSV',()=>{
@@ -220,7 +233,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   el.replaceChildren(option('— Choose exam or create a new exam —',''));
   for(const e of sessions){
    const progress=e.status==='published'?'✅ PUBLISHED':e.status==='publishing'?'⏳ Publishing':'📝 Draft';
-   el.add(option((e.testing?'TEST · ':'')+progress+' · '+e.examTitle+' · '+e.academicYear+' · '+e.examDate,e.id));
+   el.add(option((e.testing?'TEST · ':'')+progress+' · '+examLabel(e)+' · '+e.academicYear+' · '+e.examDate,e.id));
   }
   if(sessions.some(x=>x.id===prior))el.value=prior;
   else el.value='';
@@ -230,7 +243,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   if(!session){box.textContent='Choose a saved examination or create a new one above.';$('courseExamPublishAll').disabled=true;return}
   const report=checkRelease(session,recordsOf());
   const summary=document.createElement('p');
-  summary.textContent=[session.examTitle,session.academicYear,session.examDate,
+  summary.textContent=[examLabel(session),session.academicYear,session.examDate,
    'Status: '+String(session.status).toUpperCase(),
    'Saved: '+report.completed+'/'+report.total+' student marks',
    'Classes: '+session.cohorts.length].join('  ·  ');
@@ -407,6 +420,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   renderClassSelector();selectCohort();renderSummary();
  }
  function createSessionRecord(){
+  if(course.value)updateTitle();
   const examTitle=$('courseExamTitle').value.trim(),examDate=$('courseExamDate').value;
   const academicYear=$('courseExamYear').value.trim(),passPercent=Number($('courseExamPass').value);
   if(!examTitle||examTitle.length>120||!/^\d{4}-\d{2}-\d{2}$/.test(examDate)||!academicYear)
@@ -423,7 +437,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   if(!cohorts.length)throw Error('No active or completed students with assigned courses were found.');
   if(cohorts.length>100)throw Error('Too many class groups for one exam. Please contact Academy administrator.');
   const id=randomId('EXAMSESSION-'),now=new Date().toISOString();
-  return {id,testing,period,history:changeLog({},'Created'),examTitle,examDate,academicYear,passPercent,
+  return {id,testing,period,autoTitle:title.readOnly,history:changeLog({},'Created'),examTitle,examDate,academicYear,passPercent,
    finalForPromotion:false,
    status:'draft',cohorts,createdAt:now,updatedAt:now};
  }
@@ -451,7 +465,7 @@ export function initExamSessionAdmin({db,auth,onPublication,onPromotion}={}){
   if(busy)return;busy=true;$('courseExamCreate').disabled=true;
   try{
    const docData=createSessionRecord();
-   if(!confirm('Create exam “'+docData.examTitle+'” for '+docData.cohorts.length+' classes and '+docData.cohorts.reduce((n,g)=>n+g.studentIds.length,0)+' students? This freezes the exam roster.'))return;
+   if(!confirm('Create exam “'+examLabel(docData)+'” for '+docData.cohorts.length+' classes and '+docData.cohorts.reduce((n,g)=>n+g.studentIds.length,0)+' students? This freezes the exam roster.'))return;
    if(docData.testing)trials.push(docData);
    else await runTransaction(db,async tx=>{
     const locks=docData.cohorts.map(g=>sessionDoc('slot-'+encodeURIComponent(JSON.stringify([docData.academicYear.replace(/[–—]/g,'-').replace(/\s/g,''),docData.period,g.key]))));
